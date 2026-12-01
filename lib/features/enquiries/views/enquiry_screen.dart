@@ -1,7 +1,6 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:get/get.dart';
 import 'package:gifting/core/theme/app_colors.dart';
 import 'package:gifting/core/theme/theme_toggle_button.dart';
@@ -131,19 +130,7 @@ class EnquiryScreen extends GetView<EnquiryController> {
                                 mainAxisExtent: 220,
                               ),
                           itemBuilder: (context, index) {
-                            return EnquiryTile(enquiry: items[index])
-                                .animate()
-                                .fadeIn(
-                                  delay: ((index % 6) * 60).ms,
-                                  duration: 400.ms,
-                                  curve: Curves.easeOutCubic,
-                                )
-                                .slideY(
-                                  begin: 0.08,
-                                  end: 0,
-                                  duration: 400.ms,
-                                  curve: Curves.easeOutCubic,
-                                );
+                            return EnquiryTile(enquiry: items[index]);
                           },
                         );
                       }),

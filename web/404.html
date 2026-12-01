@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Gifting</title>
+    <script>
+      (function () {
+        var l = window.location;
+        var base = '/';
+        if (
+          l.pathname === '/gifting' ||
+          l.pathname.indexOf('/gifting/') === 0
+        ) {
+          base = '/gifting/';
+        }
+        sessionStorage.setItem(
+          'spa_redirect',
+          l.pathname + l.search + l.hash
+        );
+        l.replace(l.origin + base);
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

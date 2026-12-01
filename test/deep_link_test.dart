@@ -70,7 +70,7 @@ void main() {
       );
     });
 
-    test('builds custom scheme link with sanitized name and encoded id', () {
+    test('builds unified HTTPS link with sanitized name and encoded id', () {
       final product = ProductModel(
         id: '8cf6f9a6-5d96-418d-a67a-17050bddb777',
         name: 'Copper Water Bottle!',
@@ -83,7 +83,7 @@ void main() {
       final encodedId = CommonServices.encodeProductId(product.id);
       expect(
         link,
-        'gifting://product/Copper-Water-Bottle/$encodedId',
+        'https://vjy-p.github.io/gifting/product/Copper-Water-Bottle/$encodedId',
       );
       expect(
         DeepLinkService.extractProductId(Uri.parse(link)),
@@ -102,7 +102,7 @@ void main() {
 
       final link = CommonServices().buildProductDeepLink(product);
       final encodedId = CommonServices.encodeProductId(product.id);
-      expect(link, 'gifting://product/$encodedId');
+      expect(link, 'https://vjy-p.github.io/gifting/product/$encodedId');
       expect(
         DeepLinkService.extractProductId(Uri.parse(link)),
         product.id,
@@ -111,7 +111,7 @@ void main() {
   });
 
   group('CommonServices order deep link', () {
-    test('builds custom scheme link with order number and encoded id', () {
+    test('builds unified HTTPS link with order number and encoded id', () {
       final order = OrderModel(
         id: '8cf6f9a6-5d96-418d-a67a-17050bddb777',
         orderId: '8cf6f9a6-5d96-418d-a67a-17050bddb777',
@@ -132,73 +132,72 @@ void main() {
       final link = CommonServices().buildOrderDeepLink(order);
       final encodedId = CommonServices.encodeOrderId(order.id);
       expect(encodedId.length, 23);
-      expect(link, 'gifting://order/ORD-1024/$encodedId');
+      expect(
+        link,
+        'https://vjy-p.github.io/gifting/order/ORD-1024/$encodedId',
+      );
       expect(DeepLinkService.extractOrderId(Uri.parse(link)), order.id);
     });
   });
 
   group('DeepLinkService order URI parsing', () {
-    test('extracts order id from custom scheme, https, query, and hash URLs', () {
+    test('extracts order id from clean HTTPS path and query URLs', () {
       final encodedId = CommonServices.encodeOrderId(
         '8cf6f9a6-5d96-418d-a67a-17050bddb777',
       );
       expect(
         DeepLinkService.extractOrderId(
-          Uri.parse('gifting://order/ORD-1024/$encodedId'),
+          Uri.parse(
+            'https://vjy-p.github.io/gifting/order/ORD-1024/$encodedId',
+          ),
         ),
         '8cf6f9a6-5d96-418d-a67a-17050bddb777',
       );
       expect(
         DeepLinkService.extractOrderId(
-          Uri.parse('gifting://order/ord-doc-99'),
+          Uri.parse('https://vjy-p.github.io/gifting/order/ord-doc-99'),
         ),
         'ord-doc-99',
       );
       expect(
         DeepLinkService.extractOrderId(
-          Uri.parse('gifting://order?id=ord-doc-99'),
+          Uri.parse('https://vjy-p.github.io/gifting/order?id=ord-doc-99'),
         ),
         'ord-doc-99',
       );
       expect(
         DeepLinkService.extractOrderId(
-          Uri.parse('https://tribegreen.app/order/ORD-1024/ord-doc-99'),
+          Uri.parse(
+            'https://vjy-p.github.io/gifting/order-details?orderId=ord-doc-99',
+          ),
         ),
         'ord-doc-99',
       );
       expect(
         DeepLinkService.extractOrderId(
-          Uri.parse('https://tribegreen.app/order-details?orderId=ord-doc-99'),
-        ),
-        'ord-doc-99',
-      );
-      expect(
-        DeepLinkService.extractOrderId(
-          Uri.parse('https://tribegreen.app/#/order/ORD-1024/ord-doc-99'),
+          Uri.parse('/order/ORD-1024/ord-doc-99'),
         ),
         'ord-doc-99',
       );
     });
 
     test('parses orders list deep links without an order id', () {
-      final schemeTarget = DeepLinkService.parseUri(
-        Uri.parse('gifting://orders'),
-      );
-      expect(schemeTarget?.type, DeepLinkTargetType.orders);
-      expect(schemeTarget?.id, isNull);
-
       final httpsTarget = DeepLinkService.parseUri(
-        Uri.parse('https://tribegreen.app/orders'),
+        Uri.parse('https://vjy-p.github.io/gifting/orders'),
       );
       expect(httpsTarget?.type, DeepLinkTargetType.orders);
       expect(httpsTarget?.id, isNull);
+
+      final pathTarget = DeepLinkService.parseUri(Uri.parse('/orders'));
+      expect(pathTarget?.type, DeepLinkTargetType.orders);
+      expect(pathTarget?.id, isNull);
     });
   });
 
   group('DeepLinkService.extractProductId', () {
-    test('extracts id from gifting://product/<slug>/<id>', () {
+    test('extracts id from https://vjy-p.github.io/gifting/product/<slug>/<id>', () {
       final uri = Uri.parse(
-        'gifting://product/Copper-Water-Bottle/8cf6f9a6-5d96-418d-a67a-17050bddb777',
+        'https://vjy-p.github.io/gifting/product/Copper-Water-Bottle/8cf6f9a6-5d96-418d-a67a-17050bddb777',
       );
       expect(
         DeepLinkService.extractProductId(uri),
@@ -206,43 +205,43 @@ void main() {
       );
     });
 
-    test('extracts id from gifting://product/<id> and double-slash variants', () {
+    test('extracts id from product/<id> and double-slash variants', () {
       expect(
         DeepLinkService.extractProductId(
-          Uri.parse('gifting://product/8cf6f9a6-5d96-418d-a67a-17050bddb777'),
+          Uri.parse(
+            'https://vjy-p.github.io/gifting/product/8cf6f9a6-5d96-418d-a67a-17050bddb777',
+          ),
         ),
         '8cf6f9a6-5d96-418d-a67a-17050bddb777',
       );
       expect(
         DeepLinkService.extractProductId(
-          Uri.parse('gifting://product//8cf6f9a6-5d96-418d-a67a-17050bddb777'),
+          Uri.parse(
+            'https://vjy-p.github.io/gifting/product//8cf6f9a6-5d96-418d-a67a-17050bddb777',
+          ),
         ),
         '8cf6f9a6-5d96-418d-a67a-17050bddb777',
       );
     });
 
-    test('extracts id from query parameters and https/hash URLs', () {
+    test('extracts id from query parameters and clean path URLs', () {
       expect(
         DeepLinkService.extractProductId(
-          Uri.parse('gifting://product?id=abc-123'),
+          Uri.parse('https://vjy-p.github.io/gifting/product?id=abc-123'),
         ),
         'abc-123',
       );
       expect(
         DeepLinkService.extractProductId(
-          Uri.parse('https://tribegreen.app/product/Copper-Bottle/abc-123'),
+          Uri.parse('/product/Copper-Bottle/abc-123'),
         ),
         'abc-123',
       );
       expect(
         DeepLinkService.extractProductId(
-          Uri.parse('https://tribegreen.app/#/product/Copper-Bottle/abc-123'),
-        ),
-        'abc-123',
-      );
-      expect(
-        DeepLinkService.extractProductId(
-          Uri.parse('https://tribegreen.app/product-details?productId=abc-123'),
+          Uri.parse(
+            'https://vjy-p.github.io/gifting/product-details?productId=abc-123',
+          ),
         ),
         'abc-123',
       );
@@ -250,16 +249,20 @@ void main() {
 
     test('returns null for non-product or incomplete URIs', () {
       expect(
-        DeepLinkService.extractProductId(Uri.parse('gifting://home')),
-        isNull,
-      );
-      expect(
-        DeepLinkService.extractProductId(Uri.parse('gifting://product')),
+        DeepLinkService.extractProductId(
+          Uri.parse('https://vjy-p.github.io/gifting/home'),
+        ),
         isNull,
       );
       expect(
         DeepLinkService.extractProductId(
-          Uri.parse('https://tribegreen.app/catalogue'),
+          Uri.parse('https://vjy-p.github.io/gifting/product'),
+        ),
+        isNull,
+      );
+      expect(
+        DeepLinkService.extractProductId(
+          Uri.parse('https://vjy-p.github.io/gifting/catalogue'),
         ),
         isNull,
       );
@@ -273,7 +276,7 @@ void main() {
 
       final service = DeepLinkService.test(
         getInitialLink: () async => Uri.parse(
-          'gifting://product/Copper-Water-Bottle/8cf6f9a6-5d96-418d-a67a-17050bddb777',
+          'https://vjy-p.github.io/gifting/product/Copper-Water-Bottle/8cf6f9a6-5d96-418d-a67a-17050bddb777',
         ),
         uriStream: controller.stream,
         onNavigateToProduct: navigatedIds.add,
@@ -310,7 +313,9 @@ void main() {
       final navigatedIds = <String>[];
       final notifications = <(String, String)>[];
 
-      final initialUri = Uri.parse('gifting://product/Copper-Bottle/p-1');
+      final initialUri = Uri.parse(
+        'https://vjy-p.github.io/gifting/product/Copper-Bottle/p-1',
+      );
       final service = DeepLinkService.test(
         getInitialLink: () async => initialUri,
         uriStream: controller.stream,
@@ -327,7 +332,9 @@ void main() {
       expect(navigatedIds, ['p-1']);
 
       // Warm link for a different product navigates immediately
-      controller.add(Uri.parse('gifting://product/Bamboo-Bottle/p-2'));
+      controller.add(
+        Uri.parse('https://vjy-p.github.io/gifting/product/Bamboo-Bottle/p-2'),
+      );
       await Future<void>.delayed(Duration.zero);
       expect(navigatedIds, ['p-1', 'p-2']);
 
@@ -338,7 +345,9 @@ void main() {
 
       // Warm link while ready but unauthenticated notifies & queues
       service.markAppReady(isAuthenticated: false);
-      controller.add(Uri.parse('gifting://product/Diary/p-3'));
+      controller.add(
+        Uri.parse('https://vjy-p.github.io/gifting/product/Diary/p-3'),
+      );
       await Future<void>.delayed(Duration.zero);
       expect(notifications.length, 1);
       expect(service.pendingProductId, 'p-3');
@@ -352,8 +361,9 @@ void main() {
       final targets = <DeepLinkTarget>[];
 
       final service = DeepLinkService.test(
-        getInitialLink: () async =>
-            Uri.parse('gifting://order/ORD-77/ord-doc-77'),
+        getInitialLink: () async => Uri.parse(
+          'https://vjy-p.github.io/gifting/order/ORD-77/ord-doc-77',
+        ),
         uriStream: controller.stream,
         onNavigateToTarget: targets.add,
       );
@@ -369,7 +379,7 @@ void main() {
       expect(targets.first.id, 'ord-doc-77');
       expect(service.pendingOrderId, isNull);
 
-      controller.add(Uri.parse('gifting://orders'));
+      controller.add(Uri.parse('https://vjy-p.github.io/gifting/orders'));
       await Future<void>.delayed(Duration.zero);
       expect(targets.length, 2);
       expect(targets.last.type, DeepLinkTargetType.orders);
@@ -621,6 +631,71 @@ void main() {
         Get.back();
         await tester.pumpAndSettle();
         expect(find.text('Home Placeholder'), findsOneWidget);
+      },
+    );
+  });
+
+  group('Clean path deep link routing', () {
+    test(
+      'route observer intercepts in-tab browser path changes for deep links',
+      () async {
+        final targets = <DeepLinkTarget>[];
+        final service = DeepLinkService.test(
+          getInitialLink: () async => null,
+          uriStream: const Stream<Uri>.empty(),
+          attachRouteObserver: true,
+          onNavigateToTarget: targets.add,
+        );
+
+        await service.initialize();
+        service.markAppReady(isAuthenticated: true);
+
+        final handledProduct = await WidgetsBinding.instance.handlePushRoute(
+          '/product/Copper-Water-Bottle/8cf6f9a6-5d96-418d-a67a-17050bddb777',
+        );
+        expect(handledProduct, isTrue);
+        expect(targets.length, 1);
+        expect(targets.first.type, DeepLinkTargetType.product);
+        expect(targets.first.id, '8cf6f9a6-5d96-418d-a67a-17050bddb777');
+
+        final handledNonDeepLink = await WidgetsBinding.instance.handlePushRoute(
+          '/home',
+        );
+        expect(handledNonDeepLink, isFalse);
+        expect(targets.length, 1);
+
+        await service.dispose();
+      },
+    );
+
+    testWidgets(
+      'AppPages productDetails decodes encoded id query parameter',
+      (tester) async {
+        final encodedId = CommonServices.encodeProductId(
+          '8cf6f9a6-5d96-418d-a67a-17050bddb777',
+        );
+
+        await tester.pumpWidget(
+          GetMaterialApp(
+            initialRoute: AppRoutes.home,
+            getPages: [
+              GetPage(
+                name: AppRoutes.home,
+                page: () => const Scaffold(body: Text('Home Placeholder')),
+              ),
+              AppPages.pages.firstWhere(
+                (p) => p.name == AppRoutes.productDetails,
+              ),
+            ],
+          ),
+        );
+        await tester.pump();
+
+        Get.toNamed('${AppRoutes.productDetails}?id=$encodedId');
+        await tester.pump();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Copper Water Bottle'), findsOneWidget);
       },
     );
   });

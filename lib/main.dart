@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:get/get.dart';
 import 'package:gifting/app/routes/app_pages.dart';
 import 'package:gifting/app/routes/app_routes.dart';
@@ -16,6 +17,7 @@ import 'package:gifting/firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  usePathUrlStrategy();
   await initialise();
   runApp(const RestartWidget(child: MyApp()));
 }
@@ -51,6 +53,7 @@ class MyApp extends StatelessWidget {
         themeMode: themeController.themeMode,
         initialRoute: AppRoutes.landingPage,
         getPages: AppPages.pages,
+        unknownRoute: AppPages.unknownRoute,
         initialBinding: InitialBinding(),
         defaultTransition: Transition.fadeIn,
         transitionDuration: const Duration(milliseconds: 300),

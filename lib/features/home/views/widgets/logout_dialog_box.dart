@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:gifting/app/routes/app_routes.dart';
+import 'package:gifting/core/services/deep_link_service.dart';
 import 'package:gifting/core/theme/app_colors.dart';
 import 'package:gifting/features/authentication/services/auth_services.dart';
 
@@ -37,16 +38,8 @@ Future<dynamic> openLogoutDialogBox() {
               ElevatedButton(
                 onPressed: () async {
                   Get.back();
+                  DeepLinkService.instance.resetOnLogout();
                   await AuthServices().logout();
-                  // if (Get.isRegistered<AuthController>()) {
-                  //   Get.delete<AuthController>(force: true);
-                  // }
-                  // if (Get.isRegistered<EnquiryController>()) {
-                  //   Get.delete<EnquiryController>(force: true);
-                  // }
-                  // if (Get.isRegistered<CatalogueController>()) {
-                  //   Get.delete<CatalogueController>(force: true);
-                  // }
                   Get.offAllNamed(AppRoutes.landingPage);
                 },
                 child: const Text('Yes'),

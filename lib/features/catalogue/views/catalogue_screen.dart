@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:get/get.dart';
 import 'package:gifting/core/theme/app_colors.dart';
 import 'package:gifting/core/theme/theme_toggle_button.dart';
 import 'package:gifting/core/widgets/retry_widget.dart';
 import 'package:gifting/core/widgets/shimmer_loading.dart';
+import 'package:gifting/features/cart/views/cart_bell_button.dart';
 import 'package:gifting/features/catalogue/views/widgets/bottom_sheet_filter_widget.dart';
 import 'package:gifting/features/catalogue/views/widgets/web_filter_widget.dart';
 import 'package:gifting/features/products/views/product_tile.dart';
 import 'package:paginated_list/paginated_list.dart';
 
 import '../../../app/routes/app_routes.dart';
-import '../../cart/controllers/cart_controller.dart';
 import '../../products/models/product_model.dart';
 import '../controllers/catalogue_controller.dart';
 
@@ -28,21 +27,7 @@ class CatalogueScreen extends GetView<CatalogueController> {
         title: const Text('Tribe Green'),
         backgroundColor: AppColors.surface,
         actions: [
-          Obx(() {
-            final cartController = Get.isRegistered<CartController>()
-                ? Get.find<CartController>()
-                : Get.put(CartController());
-            final count = cartController.cart.length;
-            return Badge(
-              isLabelVisible: count > 0,
-              label: Text('$count'),
-              child: IconButton(
-                tooltip: 'Cart',
-                icon: const Icon(Icons.shopping_bag_outlined),
-                onPressed: () => Get.toNamed(AppRoutes.cart),
-              ),
-            );
-          }),
+          const CartBellButton(),
           const ThemeToggleButton(),
           TextButton(
             onPressed: () => Get.offAllNamed(AppRoutes.home),
@@ -181,32 +166,20 @@ class CatalogueScreen extends GetView<CatalogueController> {
                   builder: (context, index) {
                     final ProductModel product = products[index];
                     return Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: AspectRatio(
-                            aspectRatio: 1,
-                            child: ProductTile(
-                              product: product,
-                              onTap: () {
-                                Get.toNamed(
-                                  AppRoutes.productDetails,
-                                  arguments: product,
-                                );
-                              },
-                            ),
-                          ),
-                        )
-                        .animate()
-                        .fadeIn(
-                          delay: ((index % 6) * 45).ms,
-                          duration: 400.ms,
-                          curve: Curves.easeOutCubic,
-                        )
-                        .slideY(
-                          begin: 0.08,
-                          end: 0,
-                          duration: 400.ms,
-                          curve: Curves.easeOutCubic,
-                        );
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: ProductTile(
+                          product: product,
+                          onTap: () {
+                            Get.toNamed(
+                              AppRoutes.productDetails,
+                              arguments: product,
+                            );
+                          },
+                        ),
+                      ),
+                    );
                   },
                 )
               : PaginatedGrid(
@@ -228,26 +201,14 @@ class CatalogueScreen extends GetView<CatalogueController> {
                   builder: (context, index) {
                     final ProductModel product = products[index];
                     return ProductTile(
-                          product: product,
-                          onTap: () {
-                            Get.toNamed(
-                              AppRoutes.productDetails,
-                              arguments: product,
-                            );
-                          },
-                        )
-                        .animate()
-                        .fadeIn(
-                          delay: ((index % 8) * 40).ms,
-                          duration: 400.ms,
-                          curve: Curves.easeOutCubic,
-                        )
-                        .slideY(
-                          begin: 0.08,
-                          end: 0,
-                          duration: 400.ms,
-                          curve: Curves.easeOutCubic,
+                      product: product,
+                      onTap: () {
+                        Get.toNamed(
+                          AppRoutes.productDetails,
+                          arguments: product,
                         );
+                      },
+                    );
                   },
                 );
         },

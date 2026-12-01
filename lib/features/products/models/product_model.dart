@@ -92,11 +92,4 @@ class ProductModel {
       'selectedOccasions': selectedOccasions,
     };
   }
-
-  static String _formatPrice(int price) {
-    return price.toString().replaceAllMapped(
-      RegExp(r'\B(?=(\d{3})+(?!\d))'),
-      (match) => ',',
-    );
-  }
 }

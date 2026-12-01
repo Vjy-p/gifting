@@ -81,16 +81,5 @@
 		</array>
 		<key>FlutterDeepLinkingEnabled</key>
 		<false/>
-		<key>CFBundleURLTypes</key>
-    <array>
-        <dict>
-            <key>CFBundleURLName</key>
-            <string>com.example.gifting</string>
-            <key>CFBundleURLSchemes</key>
-            <array>
-                <string>gifting</string>
-            </array>
-        </dict>
-    </array>
 	</dict>
 </plist>

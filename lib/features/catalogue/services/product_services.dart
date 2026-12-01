@@ -11,6 +11,84 @@ class ProductServices {
   final FirebaseFirestore? _firestore;
   FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;
   static bool _hasCheckedSeed = false;
+  static const Duration _cacheTtl = Duration(minutes: 5);
+
+  List<ProductModel>? _cachedActiveProducts;
+  DateTime? _cacheTimestamp;
+  Future<List<ProductModel>>? _inFlightAllProducts;
+
+  /// Clears the in-memory catalogue cache so the next query fetches fresh data.
+  void clearCache() {
+    _cachedActiveProducts = null;
+    _cacheTimestamp = null;
+  }
+
+  Future<List<ProductModel>> _getAllActiveProducts({
+    bool forceRefresh = false,
+  }) async {
+    final now = DateTime.now();
+    if (!forceRefresh &&
+        _cachedActiveProducts != null &&
+        _cacheTimestamp != null &&
+        now.difference(_cacheTimestamp!) < _cacheTtl) {
+      return _cachedActiveProducts!;
+    }
+
+    if (!forceRefresh && _inFlightAllProducts != null) {
+      return _inFlightAllProducts!;
+    }
+
+    final future = _fetchAndCacheAllProducts();
+    _inFlightAllProducts = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inFlightAllProducts, future)) {
+        _inFlightAllProducts = null;
+      }
+    }
+  }
+
+  Future<List<ProductModel>> _fetchAndCacheAllProducts() async {
+    await seedInitialProductsIfEmpty();
+
+    final snapshot = await _db.collection('products').get();
+
+    List<Map<String, dynamic>> allData = snapshot.docs.map((doc) {
+      final data = Map<String, dynamic>.from(doc.data());
+      if (!data.containsKey('id') ||
+          data['id'] == null ||
+          data['id'].toString().isEmpty) {
+        data['id'] = doc.id;
+      }
+      return data;
+    }).toList();
+
+    // If Firestore had no documents and seed couldn't commit (e.g. offline/rules),
+    // fall back to in-memory initialCatalogueProducts so the app remains functional.
+    if (allData.isEmpty) {
+      allData = initialCatalogueProducts.map((item) {
+        final copy = Map<String, dynamic>.from(item);
+        copy['id'] = copy['slug'];
+        return copy;
+      }).toList();
+    }
+
+    allData.sort((a, b) {
+      final aOrder = (a['sort_order'] as num?)?.toInt() ?? 0;
+      final bOrder = (b['sort_order'] as num?)?.toInt() ?? 0;
+      return aOrder.compareTo(bOrder);
+    });
+
+    final activeProducts = allData
+        .where((data) => data['is_active'] != false)
+        .map((data) => ProductModel.fromJson(data))
+        .toList(growable: false);
+
+    _cachedActiveProducts = activeProducts;
+    _cacheTimestamp = DateTime.now();
+    return activeProducts;
+  }
 
   Future<void> seedInitialProductsIfEmpty() async {
     if (_hasCheckedSeed) return;
@@ -40,6 +118,13 @@ class ProductServices {
   Future<ProductModel?> fetchProductById(String productId) async {
     final trimmedId = productId.trim();
     if (trimmedId.isEmpty) return null;
+
+    final cached = _cachedActiveProducts;
+    if (cached != null) {
+      for (final product in cached) {
+        if (product.id == trimmedId) return product;
+      }
+    }
 
     try {
       await seedInitialProductsIfEmpty();
@@ -120,88 +205,42 @@ class ProductServices {
     int? maxPrice,
     List<String> occasions = const [],
     List<String> customisations = const [],
+    bool forceRefresh = false,
   }) async {
     try {
-      await seedInitialProductsIfEmpty();
+      final allActive = await _getAllActiveProducts(forceRefresh: forceRefresh);
 
-      final snapshot = await _db.collection('products').get();
+      final hasCategory = category != 'All Gifts';
+      final searchTerm = search.trim().toLowerCase();
+      final hasSearch = searchTerm.isNotEmpty;
 
-      List<Map<String, dynamic>> allData = snapshot.docs.map((doc) {
-        final data = Map<String, dynamic>.from(doc.data());
-        if (!data.containsKey('id') ||
-            data['id'] == null ||
-            data['id'].toString().isEmpty) {
-          data['id'] = doc.id;
+      final List<ProductModel> products = allActive.where((p) {
+        if (hasCategory && p.category.toLowerCase() != category.toLowerCase()) {
+          return false;
         }
-        return data;
-      }).toList();
+        if (hasSearch && !p.name.toLowerCase().contains(searchTerm)) {
+          return false;
+        }
+        if (minPrice != null && p.price < minPrice) {
+          return false;
+        }
+        if (maxPrice != null && p.price > maxPrice) {
+          return false;
+        }
+        if (occasions.isNotEmpty &&
+            !occasions.any((occ) => p.occasions.contains(occ))) {
+          return false;
+        }
+        if (customisations.isNotEmpty &&
+            !customisations.any((c) => p.customisations.contains(c))) {
+          return false;
+        }
+        return true;
+      }).toList(growable: false);
 
-      // If Firestore had no documents and seed couldn't commit (e.g. offline/rules),
-      // fall back to in-memory initialCatalogueProducts so the app remains fully functional.
-      if (allData.isEmpty) {
-        allData = initialCatalogueProducts.map((item) {
-          final copy = Map<String, dynamic>.from(item);
-          copy['id'] = copy['slug'];
-          return copy;
-        }).toList();
-      }
-
-      // Sort by sort_order
-      allData.sort((a, b) {
-        final aOrder = (a['sort_order'] as num?)?.toInt() ?? 0;
-        final bOrder = (b['sort_order'] as num?)?.toInt() ?? 0;
-        return aOrder.compareTo(bOrder);
-      });
-
-      // Filter active products
-      List<ProductModel> products = allData
-          .where((data) => data['is_active'] != false)
-          .map((data) => ProductModel.fromJson(data))
-          .toList();
-
-      // Filter by category
-      if (category != 'All Gifts') {
-        products = products
-            .where((p) => p.category.toLowerCase() == category.toLowerCase())
-            .toList();
-      }
-
-      // Filter by search query
-      if (search.trim().isNotEmpty) {
-        final term = search.trim().toLowerCase();
-        products = products
-            .where((p) => p.name.toLowerCase().contains(term))
-            .toList();
-      }
-
-      // Filter by price range overlap
-      if (minPrice != null) {
-        products = products.where((p) => p.price >= minPrice).toList();
-      }
-      if (maxPrice != null) {
-        products = products.where((p) => p.price <= maxPrice).toList();
-      }
-
-      // Filter by occasions overlap
-      if (occasions.isNotEmpty) {
-        products = products
-            .where((p) => occasions.any((occ) => p.occasions.contains(occ)))
-            .toList();
-      }
-
-      // Filter by customisations overlap
-      if (customisations.isNotEmpty) {
-        products = products
-            .where(
-              (p) => customisations.any((c) => p.customisations.contains(c)),
-            )
-            .toList();
-      }
-
-      // Pagination
       final from = page * limit;
       if (from >= products.length) {
-        return [];
+        return const [];
       }
       final to = (from + limit > products.length)
           ? products.length

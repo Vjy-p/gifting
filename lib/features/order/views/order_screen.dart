@@ -16,7 +16,7 @@ class OrderScreen extends StatelessWidget {
         ? Get.find<OrderController>()
         : Get.put(OrderController());
 
-    bool isMobile = MediaQuery.of(context).size.width < 750;
+    final isMobile = MediaQuery.sizeOf(context).width < 750;
 
     return Scaffold(
       appBar: AppBar(
@@ -24,17 +24,16 @@ class OrderScreen extends StatelessWidget {
         centerTitle: false,
         title: const Text('My Orders'),
         actionsPadding: const EdgeInsets.only(right: 12),
-        actions: isMobile
-            ? const [
-                CartBellButton(),
-                // NotificationBellButton(),
-                // SizedBox(width: 8),
-              ]
-            : null,
+        actions: isMobile ? const [CartBellButton()] : null,
       ),
       body: Obx(() {
         if (controller.isLoading.value && controller.orders.isEmpty) {
           return const Center(child: CircularProgressIndicator());
+        }
+
+        final statusCounts = <OrderStatus, int>{};
+        for (final order in controller.orders) {
+          statusCounts[order.status] = (statusCounts[order.status] ?? 0) + 1;
         }
 
         return Column(
@@ -45,15 +44,9 @@ class OrderScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(
                 children: OrderStatus.allFilters.map((filter) {
-                  final int count;
-                  if (filter == 'All') {
-                    count = controller.orders.length;
-                  } else {
-                    final status = OrderStatus.fromString(filter);
-                    count = controller.orders
-                        .where((o) => o.status == status)
-                        .length;
-                  }
+                  final count = filter == 'All'
+                      ? controller.orders.length
+                      : statusCounts[OrderStatus.fromString(filter)] ?? 0;
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: _buildFilterTab(

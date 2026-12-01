@@ -98,19 +98,22 @@ class CatalogueController extends GetxController {
   void onInit() {
     super.onInit();
     loadDashBoard();
-    loadTopProducts();
   }
 
-  Future loadDashBoard() async {
+  Future<void> loadDashBoard({bool forceRefresh = false}) async {
     try {
       isDashboardLoading.value = true;
       errorDashboard.value = false;
       products.clear();
       isLastPage.value = false;
       page.value = 0;
+      if (forceRefresh) {
+        _repository.clearCache();
+      }
       await Future.wait([
-        loadBannerProducts(),
+        loadBannerProducts(forceRefresh: forceRefresh),
         loadMostRequestedProducts(),
+        loadTopProducts(),
         loadProducts(),
       ]);
       isDashboardLoading.value = false;
@@ -125,12 +128,13 @@ class CatalogueController extends GetxController {
   }
 
   Future<void> loadProducts({bool reset = true, String search = ''}) async {
-    if (isLoading.value || isLastPage.value) return;
+    if (isLoading.value || (!reset && isLastPage.value)) return;
 
-    if (products.isEmpty || products.length < pageSize || reset) {
+    if (reset || products.isEmpty || products.length < pageSize) {
       products.clear();
       error.value = false;
       isLoading.value = true;
+      isLastPage.value = false;
       page.value = 0;
     }
 
@@ -164,33 +168,29 @@ class CatalogueController extends GetxController {
     }
   }
 
-  Future<void> loadBannerProducts() async {
+  Future<void> loadBannerProducts({bool forceRefresh = false}) async {
     try {
-      final result = await _repository.fetchProducts(category: 'Drinkware');
+      final result = await _repository.fetchProducts(
+        category: 'Drinkware',
+        forceRefresh: forceRefresh,
+      );
 
       trendingProducts.value = List.from(result);
-
-      bannerProducts.value = List.from(result);
-      bannerProducts.removeWhere(
-        (element) =>
-            element.imageUrl == null || element.imageUrl?.isEmpty == true,
-      );
-      log('banner images $bannerProducts');
+      bannerProducts.value = result
+          .where((element) => (element.imageUrl ?? '').isNotEmpty)
+          .toList();
     } catch (e) {
-      debugPrint('Error load banner products error: $error');
+      debugPrint('Error load banner products error: $e');
     }
   }
 
   Future<void> loadMostRequestedProducts() async {
     try {
       final result = await _repository.fetchProducts(category: 'Apparel');
-
       mostRequestedProducts.value = List.from(result);
-
-      log('resp banner $mostRequestedProducts');
       error.value = false;
     } catch (e) {
-      debugPrint('Erro load most requested products error: $error');
+      debugPrint('Error load most requested products error: $e');
     }
   }
 
@@ -199,34 +199,33 @@ class CatalogueController extends GetxController {
       final result = await _repository.fetchProducts(
         category: 'Work Essentials',
       );
-
       topProducts.value = List.from(result);
-
-      log('resp top products $products');
     } catch (e) {
-      debugPrint('Erro load most requested products error: $error');
+      debugPrint('Error load top products error: $e');
     }
+  }
+
+  void _updateActiveFilters() {
+    hasActiveFilters.value =
+        selectedCategory.value != 'All Gifts' ||
+        selectedOccasions.isNotEmpty ||
+        selectedCustomisations.isNotEmpty ||
+        selectedBudgetIndex.value != 0;
   }
 
   void selectCategory(String category) {
     selectedCategory.value = category;
     isLastPage.value = false;
     products.clear();
-    hasActiveFilters.value =
-        selectedCategory.value != 'All Gifts' ||
-        selectedOccasions.isNotEmpty ||
-        selectedCustomisations.isNotEmpty ||
-        selectedBudgetIndex.value != 0;
+    _updateActiveFilters();
     loadProducts();
   }
 
   void selectBudget(int index) {
     selectedBudgetIndex.value = index;
-    hasActiveFilters.value =
-        selectedCategory.value != 'All Gifts' ||
-        selectedOccasions.isNotEmpty ||
-        selectedCustomisations.isNotEmpty ||
-        selectedBudgetIndex.value != 0;
+    isLastPage.value = false;
+    products.clear();
+    _updateActiveFilters();
     loadProducts();
   }
 
@@ -236,11 +235,9 @@ class CatalogueController extends GetxController {
     } else {
       selectedOccasions.add(occasion);
     }
-    hasActiveFilters.value =
-        selectedCategory.value != 'All Gifts' ||
-        selectedOccasions.isNotEmpty ||
-        selectedCustomisations.isNotEmpty ||
-        selectedBudgetIndex.value != 0;
+    isLastPage.value = false;
+    products.clear();
+    _updateActiveFilters();
     loadProducts();
   }
 
@@ -250,11 +247,9 @@ class CatalogueController extends GetxController {
     } else {
       selectedCustomisations.add(value);
     }
-    hasActiveFilters.value =
-        selectedCategory.value != 'All Gifts' ||
-        selectedOccasions.isNotEmpty ||
-        selectedCustomisations.isNotEmpty ||
-        selectedBudgetIndex.value != 0;
+    isLastPage.value = false;
+    products.clear();
+    _updateActiveFilters();
     loadProducts();
   }
 
@@ -262,11 +257,11 @@ class CatalogueController extends GetxController {
     _searchDebounce?.cancel();
     _searchDebounce = Timer(
       const Duration(milliseconds: 500),
-      () => loadProducts(),
+      () => loadProducts(search: value),
     );
   }
 
-  void clearFilters() {
+  void clearFilters({bool reload = true}) {
     selectedCategory.value = 'All Gifts';
     selectedOccasions.clear();
     selectedCustomisations.clear();
@@ -274,7 +269,10 @@ class CatalogueController extends GetxController {
     _searchDebounce?.cancel();
     isLastPage.value = false;
     products.clear();
-    loadProducts();
+    _updateActiveFilters();
+    if (reload) {
+      loadProducts();
+    }
   }
 
   @override

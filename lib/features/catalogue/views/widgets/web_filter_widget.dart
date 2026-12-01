@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:gifting/core/theme/app_colors.dart';
 
 import '../../controllers/catalogue_controller.dart';
 
@@ -18,6 +17,7 @@ class WebFilterWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return Obx(
       () => SingleChildScrollView(
+        controller: scrollController,
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -118,60 +118,4 @@ class WebFilterWidget extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Opens the filters in a bottom sheet (mobile / tablet).
-Future<void> showCatalogueFilterSheet(
-  BuildContext context,
-  CatalogueController controller,
-) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: AppColors.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    builder: (_) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.75,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      builder: (context, scrollController) => Column(
-        children: [
-          const SizedBox(height: 8),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          Expanded(
-            child: WebFilterWidget(
-              controller: controller,
-              scrollController: scrollController,
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: SizedBox(
-                width: double.infinity,
-                child: Obx(
-                  () => ElevatedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text('Show ${controller.products.length} results'),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }

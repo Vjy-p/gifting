@@ -446,8 +446,6 @@ class NotificationService {
   /// Removes active token, deletes token instance, and unsubscribes from topics on logout
   static Future<void> removeTokenOnLogout(String userId) async {
     try {
-      final activeToken = cachedActiveToken ?? await getToken();
-
       // 1. Delete fcm_token from profile document
       await _firestore
           .collection('profiles')
@@ -478,7 +476,7 @@ class NotificationService {
 
       // 4. Invalidate the FCM token on device so it expires immediately
       try {
-        await _messaging.deleteToken();
+        await _messaging.unregister();
       } catch (e) {
         log('[NotificationService] Error deleting token from device: $e');
       }
@@ -504,7 +502,7 @@ class NotificationService {
       }
 
       // Invalidate current token on device
-      await _messaging.deleteToken();
+      await _messaging.unregister();
       await _setCachedActiveToken(null);
 
       // Generate a fresh active token

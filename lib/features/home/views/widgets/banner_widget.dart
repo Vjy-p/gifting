@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:developer';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -76,7 +75,6 @@ class BannerWidget extends GetView<CatalogueController> {
                 ElevatedButton(
                   onPressed: () {
                     controller.clearFilters();
-                    controller.selectCategory(controller.categories.first);
                     Get.toNamed(AppRoutes.catalogue);
                   },
                   child: const Text('Explore Gifts'),
@@ -219,7 +217,11 @@ class _BannerCarouselState extends State<BannerCarousel> {
     if (widget.products.length <= 1) return;
 
     _timer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (!mounted || widget.products.isEmpty) return;
+      if (!mounted ||
+          widget.products.isEmpty ||
+          !_carouselController.hasClients) {
+        return;
+      }
 
       _currentIndex++;
 
@@ -256,8 +258,7 @@ class _BannerCarouselState extends State<BannerCarousel> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        double width = MediaQuery.of(context).size.width;
-        log('width $width');
+        final width = MediaQuery.sizeOf(context).width;
         return SizedBox(
           height: widget.height,
           child: CarouselView.weightedBuilder(
@@ -269,7 +270,6 @@ class _BannerCarouselState extends State<BannerCarousel> {
                 ? [1, 2]
                 : [1, 2, 3],
             infinite: true,
-            // reverse: true,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
@@ -283,6 +283,7 @@ class _BannerCarouselState extends State<BannerCarousel> {
                   child: CachedNetworkImage(
                     imageUrl: product.imageUrl ?? '',
                     fit: BoxFit.cover,
+                    memCacheWidth: 800,
                     width: double.infinity,
                     placeholder: (context, url) =>
                         const Center(child: CircularProgressIndicator()),

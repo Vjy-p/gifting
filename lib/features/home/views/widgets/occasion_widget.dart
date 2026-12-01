@@ -36,7 +36,7 @@ class OccasionWidget extends StatelessWidget {
               return InkWell(
                 onTap: () {
                   final catalogueController = Get.find<CatalogueController>();
-                  catalogueController.clearFilters();
+                  catalogueController.clearFilters(reload: false);
                   catalogueController.toggleOccasion(occasions[index].$1);
                   Get.toNamed(AppRoutes.catalogue);
                 },

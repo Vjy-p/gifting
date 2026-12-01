@@ -47,7 +47,7 @@ class CategoryWidget extends StatelessWidget {
                 icon: item.$2,
                 onTap: () {
                   final catalogueController = Get.find<CatalogueController>();
-                  catalogueController.clearFilters();
+                  catalogueController.clearFilters(reload: false);
                   catalogueController.selectCategory(item.$1);
                   Get.toNamed(AppRoutes.catalogue);
                 },

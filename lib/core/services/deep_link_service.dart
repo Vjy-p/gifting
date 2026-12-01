@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:developer';
 
 import 'package:app_links/app_links.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:gifting/app/routes/app_routes.dart';
 import 'package:gifting/core/services/common_services.dart';
@@ -32,6 +32,7 @@ class DeepLinkService {
     this._onNavigateToProduct,
     this._onNavigateToTarget,
     this._onNotify,
+    this._attachRouteObserver = true,
   });
 
   @visibleForTesting
@@ -41,6 +42,7 @@ class DeepLinkService {
     void Function(String productId)? onNavigateToProduct,
     void Function(DeepLinkTarget target)? onNavigateToTarget,
     void Function(String title, String message)? onNotify,
+    bool attachRouteObserver = false,
   }) {
     return DeepLinkService._(
       getInitialLink: getInitialLink,
@@ -48,6 +50,7 @@ class DeepLinkService {
       onNavigateToProduct: onNavigateToProduct,
       onNavigateToTarget: onNavigateToTarget,
       onNotify: onNotify,
+      attachRouteObserver: attachRouteObserver,
     );
   }
 
@@ -58,8 +61,10 @@ class DeepLinkService {
   final void Function(String productId)? _onNavigateToProduct;
   final void Function(DeepLinkTarget target)? _onNavigateToTarget;
   final void Function(String title, String message)? _onNotify;
+  final bool _attachRouteObserver;
 
   StreamSubscription<Uri>? _linkSubscription;
+  _DeepLinkRouteObserver? _routeObserver;
   bool _initialized = false;
   bool _isAppReady = false;
   bool _isAuthenticated = false;
@@ -67,6 +72,8 @@ class DeepLinkService {
 
   String? _lastHandledUri;
   DateTime? _lastHandledAt;
+
+  bool get isInitialized => _initialized;
 
   @visibleForTesting
   DeepLinkTarget? get pendingTarget => _pendingTarget;
@@ -83,16 +90,19 @@ class DeepLinkService {
       ? _pendingTarget!.id
       : null;
 
-  @visibleForTesting
   bool get isAppReady => _isAppReady;
 
-  @visibleForTesting
   bool get isAuthenticated => _isAuthenticated;
 
   /// Initializes deep link listening and checks for an initial launch link.
   Future<void> initialize() async {
     if (_initialized) return;
     _initialized = true;
+
+    if (_attachRouteObserver && _routeObserver == null) {
+      _routeObserver = _DeepLinkRouteObserver(this);
+      WidgetsBinding.instance.addObserver(_routeObserver!);
+    }
 
     try {
       final appLinks = (_getInitialLink == null || _uriStream == null)
@@ -192,82 +202,12 @@ class DeepLinkService {
 
   /// Parses an incoming [uri] into a [DeepLinkTarget] for product or order routes.
   static DeepLinkTarget? parseUri(Uri uri) {
-    final direct = _parseUriParts(
-      scheme: uri.scheme.toLowerCase(),
-      host: uri.host.toLowerCase(),
-      pathSegments: uri.pathSegments,
-      queryParameters: uri.queryParameters,
-    );
-    if (direct != null) return direct;
-
-    // Support web hash-based routes like https://domain/#/product/<slug>/<id>
-    // or https://domain/#/order/<orderNumber>/<id>
-    if (uri.fragment.isNotEmpty) {
-      final normalizedFragment = uri.fragment.startsWith('/')
-          ? uri.fragment
-          : '/${uri.fragment}';
-      final fragmentUri = Uri.tryParse(normalizedFragment);
-      if (fragmentUri != null) {
-        return _parseUriParts(
-          scheme: '',
-          host: '',
-          pathSegments: fragmentUri.pathSegments,
-          queryParameters: fragmentUri.queryParameters,
-        );
-      }
-    }
-
-    return null;
-  }
-
-  static DeepLinkTarget? _parseUriParts({
-    required String scheme,
-    required String host,
-    required List<String> pathSegments,
-    required Map<String, String> queryParameters,
-  }) {
-    final segments = pathSegments
+    final segments = uri.pathSegments
         .map((s) => s.trim())
         .where((s) => s.isNotEmpty)
         .toList();
+    final queryParameters = uri.queryParameters;
 
-    // 1. Custom scheme host matching: gifting://product/..., gifting://order/..., gifting://orders
-    if (scheme == 'gifting') {
-      if (host == 'product') {
-        final id = _extractIdFromQueryOrSegments(
-          queryParameters: queryParameters,
-          queryKeys: const ['productId', 'id'],
-          segments: segments,
-        );
-        return id != null
-            ? DeepLinkTarget(type: DeepLinkTargetType.product, id: id)
-            : null;
-      }
-
-      if (host == 'order') {
-        final id = _extractIdFromQueryOrSegments(
-          queryParameters: queryParameters,
-          queryKeys: const ['orderId', 'id'],
-          segments: segments,
-        );
-        return id != null
-            ? DeepLinkTarget(type: DeepLinkTargetType.order, id: id)
-            : const DeepLinkTarget(type: DeepLinkTargetType.orders);
-      }
-
-      if (host == 'orders') {
-        final id = _extractIdFromQueryOrSegments(
-          queryParameters: queryParameters,
-          queryKeys: const ['orderId', 'id'],
-          segments: segments,
-        );
-        return id != null
-            ? DeepLinkTarget(type: DeepLinkTargetType.order, id: id)
-            : const DeepLinkTarget(type: DeepLinkTargetType.orders);
-      }
-    }
-
-    // 2. Path-based routes: /product/..., /product-details?id=..., /order/..., /order-details?id=..., /orders
     final productIdx = segments.indexWhere((s) {
       final lower = s.toLowerCase();
       return lower == 'product' || lower == 'product-details';
@@ -415,18 +355,27 @@ class DeepLinkService {
           'tag': tag,
           'fromDeepLink': true,
         };
-        _navigateResettingToHome(AppRoutes.productDetails, arguments: arguments);
+        final encodedId = CommonServices.encodeProductId(productId);
+        _navigateResettingToHome(
+          '${AppRoutes.productDetails}?id=$encodedId',
+          arguments: arguments,
+        );
 
       case DeepLinkTargetType.order:
         final orderId = target.id;
         if (orderId == null || orderId.isEmpty) return;
         final cachedOrder = findOrderInMemory(orderId);
+        final resolvedId = cachedOrder?.id ?? orderId;
         final arguments = <String, dynamic>{
           'order': ?cachedOrder,
-          'orderId': cachedOrder?.id ?? orderId,
+          'orderId': resolvedId,
           'fromDeepLink': true,
         };
-        _navigateResettingToHome(AppRoutes.orderDetails, arguments: arguments);
+        final encodedId = CommonServices.encodeOrderId(resolvedId);
+        _navigateResettingToHome(
+          '${AppRoutes.orderDetails}?orderId=$encodedId',
+          arguments: arguments,
+        );
 
       case DeepLinkTargetType.orders:
         _navigateResettingToHome(AppRoutes.order);
@@ -456,10 +405,32 @@ class DeepLinkService {
     }
   }
 
-  /// Cancels the deep link stream subscription.
+  /// Cancels the deep link stream subscription and detaches route observers.
   Future<void> dispose() async {
     await _linkSubscription?.cancel();
     _linkSubscription = null;
+    if (_routeObserver != null) {
+      WidgetsBinding.instance.removeObserver(_routeObserver!);
+      _routeObserver = null;
+    }
     _initialized = false;
+  }
+}
+
+class _DeepLinkRouteObserver with WidgetsBindingObserver {
+  _DeepLinkRouteObserver(this._service);
+
+  final DeepLinkService _service;
+
+  @override
+  Future<bool> didPushRouteInformation(
+    RouteInformation routeInformation,
+  ) async {
+    final uri = routeInformation.uri;
+    if (DeepLinkService.parseUri(uri) == null) {
+      return false;
+    }
+    _service.handleIncomingUri(uri);
+    return true;
   }
 }

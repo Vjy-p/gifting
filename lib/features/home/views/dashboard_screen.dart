@@ -31,7 +31,8 @@ class DashboardScreen extends GetView<CatalogueController> {
 
   @override
   Widget build(BuildContext context) {
-    bool isMobile = MediaQuery.of(context).size.width < 750;
+    final isMobile = MediaQuery.sizeOf(context).width < 750;
+    final topPadding = MediaQuery.paddingOf(context).top;
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
@@ -72,24 +73,21 @@ class DashboardScreen extends GetView<CatalogueController> {
             : null,
       ),
       body: RefreshIndicator(
-        onRefresh: () async {
-          controller.loadDashBoard();
-        },
-        displacement: kToolbarHeight + MediaQuery.of(context).padding.top + 30,
+        onRefresh: () => controller.loadDashBoard(forceRefresh: true),
+        displacement: kToolbarHeight + topPadding + 30,
         child: Obx(() {
           return controller.isDashboardLoading.value
               ? const DashboardLoadingSkeleton()
               : controller.errorDashboard.value
               ? RetryWidget(
                   onPressed: () {
-                    controller.loadDashBoard();
+                    controller.loadDashBoard(forceRefresh: true);
                   },
                 )
               : SingleChildScrollView(
                   padding: EdgeInsets.only(
                     top: isMobile
-                        ? kToolbarHeight +
-                              MediaQuery.of(context).padding.top / 1.4
+                        ? kToolbarHeight + topPadding / 1.4
                         : kToolbarHeight,
                   ),
                   physics: const BouncingScrollPhysics(),

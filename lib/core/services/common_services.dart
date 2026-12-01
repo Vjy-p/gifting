@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:developer';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:gifting/core/widgets/custom_toast.dart';
 import 'package:gifting/features/order/models/order_model.dart';
 import 'package:gifting/features/products/models/product_model.dart';
@@ -194,70 +196,70 @@ class CommonServices {
   /// Decodes a compact deep link token back to the original order ID.
   static String decodeOrderId(String value) => decodeDeepLinkId(value);
 
-  /// Builds a deep link URL for sharing a product with an encoded product ID.
+  static const String deepLinkBaseUrl = 'https://vjy-p.github.io/gifting/';
+
+  /// Builds a unified deep link URL for sharing a product with an encoded ID.
   String buildProductDeepLink(ProductModel product) {
-    String path = '';
-
-    if (product.name.isNotEmpty) {
-      path = replaceSpecialCharacters(product.name.trim());
-    }
-
+    final String path = product.name.isNotEmpty
+        ? replaceSpecialCharacters(product.name.trim())
+        : '';
     final encodedId = encodeProductId(product.id);
+    final routeSuffix = path.isNotEmpty
+        ? 'product/$path/$encodedId'
+        : 'product/$encodedId';
 
-    return path.isNotEmpty
-        ? 'gifting://product/$path/$encodedId'
-        : 'gifting://product/$encodedId';
+    return '$deepLinkBaseUrl$routeSuffix';
   }
 
-  /// Builds a deep link URL for sharing an order with an encoded order ID.
+  /// Builds a unified deep link URL for sharing an order with an encoded ID.
   String buildOrderDeepLink(OrderModel order) {
     final String path = order.orderNumber.trim().isNotEmpty
         ? replaceSpecialCharacters(order.orderNumber.trim())
         : '';
     final encodedId = encodeOrderId(order.id);
+    final routeSuffix = path.isNotEmpty
+        ? 'order/$path/$encodedId'
+        : 'order/$encodedId';
 
-    return path.isNotEmpty
-        ? 'gifting://order/$path/$encodedId'
-        : 'gifting://order/$encodedId';
+    return '$deepLinkBaseUrl$routeSuffix';
   }
 
   /// Shares a deep link for [order].
   Future<void> shareOrderLink({required OrderModel order}) async {
-    try {
-      final String link = buildOrderDeepLink(order);
-      log('order link $link');
-      final result = await SharePlus.instance.share(ShareParams(text: link));
-      if (result.status == ShareResultStatus.success) {
-        log('Successfully shared order link');
-      }
-    } catch (e) {
-      log("\ncan't share order link $e");
-      customToast(title: 'Error', text: "Can't share order link");
-    }
+    final link = buildOrderDeepLink(order);
+    log('order link $link');
+    await _shareDeepLinkText(link: link, itemLabel: 'order');
   }
 
+  /// Shares a deep link for [product].
   Future<void> shareLink({required ProductModel product}) async {
+    final link = buildProductDeepLink(product);
+    log('link to share $link');
+    await _shareDeepLinkText(link: link, itemLabel: 'product');
+  }
+
+  Future<void> _shareDeepLinkText({
+    required String link,
+    required String itemLabel,
+  }) async {
     try {
-      final String link = buildProductDeepLink(product);
-
-      // final context = navigatorKey.currentContext;
-      // final box = context?.findRenderObject() as RenderBox?;
-      // final result = await Share.share(
-      //   link,
-      //   sharePositionOrigin: box != null
-      //       ? box.localToGlobal(Offset.zero) & box.size
-      //       : const Rect.fromLTWH(0, 0, 100, 100),
-      // );
-      log('link to share $link');
-
       final result = await SharePlus.instance.share(ShareParams(text: link));
-
       if (result.status == ShareResultStatus.success) {
-        log('Successfully shared link');
+        log('Successfully shared $itemLabel link');
       }
     } catch (e) {
-      log("\ncan't share a link $e");
-      customToast(title: 'Error', text: "Can't share a link");
+      log("\ncan't share $itemLabel link $e");
+      if (kIsWeb) {
+        try {
+          await Clipboard.setData(ClipboardData(text: link));
+          customToast(
+            title: 'Link copied',
+            text: 'Link copied to clipboard.',
+          );
+          return;
+        } catch (_) {}
+      }
+      customToast(title: 'Error', text: "Can't share $itemLabel link");
     }
   }
 

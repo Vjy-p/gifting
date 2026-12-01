@@ -118,6 +118,7 @@ class ProductTile extends StatelessWidget {
     return CachedNetworkImage(
       imageUrl: imageUrl,
       fit: BoxFit.cover,
+      memCacheWidth: 400,
       height: double.infinity,
       width: double.infinity,
       errorWidget: (context, error, stackTrace) {

@@ -40,8 +40,11 @@ class OrderDetailsScreen extends StatelessWidget {
     }
 
     if (orderId.isEmpty) {
-      orderId = (Get.parameters['orderId'] ?? Get.parameters['id'] ?? '')
-          .trim();
+      final rawParamId =
+          (Get.parameters['orderId'] ?? Get.parameters['id'] ?? '').trim();
+      if (rawParamId.isNotEmpty) {
+        orderId = CommonServices.decodeDeepLinkId(rawParamId);
+      }
     }
 
     return (initialOrder, orderId);

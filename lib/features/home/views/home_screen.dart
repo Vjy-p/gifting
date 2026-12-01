@@ -17,31 +17,43 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int selectedIndex = 0;
-  List<Widget> get screens => [
-    const DashboardScreen(),
-    // const EnquiryScreen(),
-    // const CartScreen(),
-    const OrderScreen(),
-    const ProfileDashboardScreen(),
-    const NotificationsScreen(),
+  final Set<int> _visitedTabs = {0};
+
+  static const List<Widget> _tabScreens = [
+    DashboardScreen(),
+    OrderScreen(),
+    ProfileDashboardScreen(),
+    NotificationsScreen(),
   ];
+
+  void _selectTab(int index) {
+    if (selectedIndex == index) return;
+    setState(() {
+      selectedIndex = index;
+      _visitedTabs.add(index);
+    });
+  }
+
+  List<Widget> get _builtTabs => List<Widget>.generate(
+    _tabScreens.length,
+    (index) => _visitedTabs.contains(index)
+        ? _tabScreens[index]
+        : const SizedBox.shrink(),
+  );
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        bool isMobile = constraints.maxWidth < 750;
+        final isMobile = constraints.maxWidth < 750;
 
         return Scaffold(
           body: isMobile
-              ? IndexedStack(index: selectedIndex, children: screens)
+              ? IndexedStack(index: selectedIndex, children: _builtTabs)
               : Row(
                   children: [
                     NavigationRail(
-                      onDestinationSelected: (value) {
-                        selectedIndex = value;
-                        setState(() {});
-                      },
+                      onDestinationSelected: _selectTab,
                       leading: const SizedBox(height: 16),
                       trailingAtBottom: true,
                       trailing: Padding(
@@ -106,17 +118,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     Expanded(
                       child: IndexedStack(
                         index: selectedIndex,
-                        children: screens,
+                        children: _builtTabs,
                       ),
                     ),
                   ],
                 ),
-          // floatingActionButton: FloatingActionButton.small(
-          //   onPressed: () {
-          //     Get.toNamed(AppRoutes.support);
-          //   },
-          //   child: const Icon(Icons.support),
-          // ),
           bottomNavigationBar: isMobile
               ? BottomNavigationBar(
                   type: BottomNavigationBarType.fixed,
@@ -126,11 +132,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       activeIcon: Icon(Icons.home),
                       label: 'Home',
                     ),
-                    // BottomNavigationBarItem(
-                    //   icon: Icon( Icons.shopping_cart_outlined),
-                    //   activeIcon: Icon( Icons.shopping_cart),
-                    //   label: 'Cart',
-                    // ),
                     const BottomNavigationBarItem(
                       icon: Icon(Icons.shop_2_outlined),
                       activeIcon: Icon(Icons.shop_2),
@@ -154,10 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ],
                   currentIndex: selectedIndex,
-                  onTap: (value) {
-                    selectedIndex = value;
-                    setState(() {});
-                  },
+                  onTap: _selectTab,
                 )
               : null,
         );
