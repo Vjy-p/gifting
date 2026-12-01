@@ -56,8 +56,8 @@ class AuthController extends GetxController {
       );
       isLoading.value = false;
       if (response == true) {
-        Get.offAllNamed(AppRoutes.home);
         DeepLinkService.instance.markAppReady(isAuthenticated: true);
+        Get.offAllNamed(AppRoutes.home);
       }
     } on FirebaseAuthException catch (error, stackTree) {
       isLoading.value = false;
@@ -94,8 +94,8 @@ class AuthController extends GetxController {
         password: password.trim(),
       );
       if (response == true) {
-        Get.offAllNamed(AppRoutes.home);
         DeepLinkService.instance.markAppReady(isAuthenticated: true);
+        Get.offAllNamed(AppRoutes.home);
       }
     } on FirebaseAuthException catch (error, stackTree) {
       log('Error login $error, $stackTree ');

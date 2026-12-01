@@ -49,14 +49,14 @@ class _SplashScreenState extends State<SplashScreen> {
     if (!mounted) return;
 
     if (isLoggedIn) {
-      Get.offAllNamed(AppRoutes.home);
       DeepLinkService.instance.markAppReady(isAuthenticated: true);
+      Get.offAllNamed(AppRoutes.home);
     } else if (user != null) {
+      DeepLinkService.instance.markAppReady(isAuthenticated: false);
       Get.offAllNamed(AppRoutes.login);
-      DeepLinkService.instance.markAppReady(isAuthenticated: false);
     } else {
-      Get.offAllNamed(AppRoutes.signup);
       DeepLinkService.instance.markAppReady(isAuthenticated: false);
+      Get.offAllNamed(AppRoutes.signup);
     }
   }
 
