@@ -4,6 +4,7 @@ import 'package:gifting/features/cart/views/cart_bell_button.dart';
 import 'package:gifting/features/home/views/dashboard_screen.dart';
 import 'package:gifting/features/home/views/widgets/logout_dialog_box.dart';
 import 'package:gifting/features/notifications/views/notifications_screen.dart';
+import 'package:gifting/features/notifications/views/widgets/notification_bell_button.dart';
 import 'package:gifting/features/order/views/order_screen.dart';
 import 'package:gifting/features/profile/views/profile_dashboard_screen.dart';
 
@@ -65,8 +66,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           ],
                         ),
                       ),
-                      destinations: const [
-                        NavigationRailDestination(
+                      destinations: [
+                        const NavigationRailDestination(
                           icon: Icon(Icons.home_outlined),
                           selectedIcon: Icon(Icons.home),
                           label: Text('Home'),
@@ -76,21 +77,28 @@ class _HomeScreenState extends State<HomeScreen> {
                         //   selectedIcon: Icon( Icons.shopping_cart),
                         //   label: Text('Cart'),
                         // ),
-                        NavigationRailDestination(
+                        const NavigationRailDestination(
                           icon: Icon(Icons.shop_2_outlined),
                           selectedIcon: Icon(Icons.shop_2),
                           label: Text('Orders'),
                         ),
 
-                        NavigationRailDestination(
+                        const NavigationRailDestination(
                           icon: Icon(Icons.person_outline),
                           selectedIcon: Icon(Icons.person),
                           label: Text('Profile'),
                         ),
+
                         NavigationRailDestination(
-                          icon: Icon(Icons.notifications_outlined),
-                          selectedIcon: Icon(Icons.notifications),
-                          label: Text('Alerts'),
+                          icon: const NotificationBellButton(
+                            isFromBar: true,
+                            isFromActiveBar: false,
+                          ),
+                          selectedIcon: NotificationBellButton(
+                            isFromBar: true,
+                            isFromActiveBar: selectedIndex == 3,
+                          ),
+                          label: const Text('Alerts'),
                         ),
                       ],
                       selectedIndex: selectedIndex,
@@ -112,8 +120,8 @@ class _HomeScreenState extends State<HomeScreen> {
           bottomNavigationBar: isMobile
               ? BottomNavigationBar(
                   type: BottomNavigationBarType.fixed,
-                  items: const [
-                    BottomNavigationBarItem(
+                  items: [
+                    const BottomNavigationBarItem(
                       icon: Icon(Icons.home_outlined),
                       activeIcon: Icon(Icons.home),
                       label: 'Home',
@@ -123,19 +131,25 @@ class _HomeScreenState extends State<HomeScreen> {
                     //   activeIcon: Icon( Icons.shopping_cart),
                     //   label: 'Cart',
                     // ),
-                    BottomNavigationBarItem(
+                    const BottomNavigationBarItem(
                       icon: Icon(Icons.shop_2_outlined),
                       activeIcon: Icon(Icons.shop_2),
                       label: 'Orders',
                     ),
-                    BottomNavigationBarItem(
+                    const BottomNavigationBarItem(
                       icon: Icon(Icons.person_outline),
                       activeIcon: Icon(Icons.person),
                       label: 'Profile',
                     ),
                     BottomNavigationBarItem(
-                      icon: Icon(Icons.notifications_outlined),
-                      activeIcon: Icon(Icons.notifications),
+                      icon: const NotificationBellButton(
+                        isFromBar: true,
+                        isFromActiveBar: false,
+                      ),
+                      activeIcon: NotificationBellButton(
+                        isFromBar: true,
+                        isFromActiveBar: selectedIndex == 3,
+                      ),
                       label: 'Alerts',
                     ),
                   ],

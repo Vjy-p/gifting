@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:gifting/app/routes/app_routes.dart';
 import 'package:gifting/core/theme/app_colors.dart';
-import 'package:gifting/features/cart/controllers/cart_controller.dart';
+import 'package:gifting/features/cart/views/cart_bell_button.dart';
 import 'package:gifting/features/notifications/controllers/notification_controller.dart';
 import 'package:gifting/features/notifications/models/in_app_notification_model.dart';
 
@@ -22,6 +22,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ? Get.find<NotificationController>()
         : Get.put(NotificationController(), permanent: true);
 
+    bool isMobile = MediaQuery.of(context).size.width < 750;
+
     return Scaffold(
       appBar: AppBar(
         // leading: const CustomBackButton(),
@@ -30,23 +32,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           'Notifications',
           // style: TextStyle(fontWeight: FontWeight.bold),
         ),
+        // actionsPadding: const EdgeInsets.only(right: 8),
         actions: [
-          Obx(() {
-            final cartController = Get.isRegistered<CartController>()
-                ? Get.find<CartController>()
-                : Get.put(CartController());
-            final count = cartController.cart.length;
-            return Badge(
-              isLabelVisible: count > 0,
-              label: Text('$count'),
-              child: IconButton(
-                tooltip: 'Cart',
-                iconSize: 20,
-                icon: const Icon(Icons.shopping_cart),
-                onPressed: () => Get.toNamed(AppRoutes.cart),
-              ),
-            );
-          }),
+          if (isMobile) const CartBellButton(),
           Obx(() {
             if (controller.unreadCount.value == 0) {
               return const SizedBox.shrink();

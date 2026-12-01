@@ -10,15 +10,26 @@ import 'package:gifting/core/theme/app_colors.dart';
 import 'package:gifting/core/theme/theme_toggle_button.dart';
 import 'package:gifting/core/widgets/custom_back_button.dart';
 import 'package:gifting/features/cart/controllers/cart_controller.dart';
+import 'package:gifting/features/cart/views/cart_bell_button.dart';
 
 import '../controllers/product_details_controller.dart';
 
 class ProductDetailsScreen extends StatelessWidget {
   const ProductDetailsScreen({super.key});
 
+  String? _resolveControllerTag(BuildContext context) {
+    final routeArgs =
+        ModalRoute.of(context)?.settings.arguments ?? Get.arguments;
+    if (routeArgs is Map && routeArgs['tag'] is String) {
+      return routeArgs['tag'] as String;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     return GetBuilder<ProductDetailsController>(
+      tag: _resolveControllerTag(context),
       builder: (controller) {
         return PopScope(
           canPop: true,
@@ -33,10 +44,15 @@ class ProductDetailsScreen extends StatelessWidget {
               leading: CustomBackButton(
                 onPressed: () {
                   controller.recordEnquiryOnExit();
-                  Get.back();
+                  if (Navigator.of(context).canPop()) {
+                    Get.back();
+                  } else {
+                    Get.offAllNamed(AppRoutes.home);
+                  }
                 },
               ),
               elevation: 0,
+              centerTitle: false,
               surfaceTintColor: Colors.transparent,
               backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow
                   .withValues(alpha: 0.1),
@@ -49,58 +65,118 @@ class ProductDetailsScreen extends StatelessWidget {
                   ),
                 ),
               ),
+              titleSpacing: 6,
               title: const Text('Product Details'),
+              actionsPadding: const EdgeInsets.only(right: 10),
               actions: [
-                Obx(() {
-                  final cartController = Get.isRegistered<CartController>()
-                      ? Get.find<CartController>()
-                      : Get.put(CartController());
-                  final count = cartController.cart.length;
-                  return Badge(
-                    isLabelVisible: count > 0,
-                    label: Text('$count'),
-                    child: IconButton(
-                      tooltip: 'Cart',
-                      icon: const Icon(Icons.shopping_bag_outlined),
-                      onPressed: () => Get.toNamed(AppRoutes.cart),
+                if (controller.productOrNull != null)
+                  IconButton(
+                    style: const ButtonStyle(
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                  );
-                }),
+                    iconSize: 20,
+                    tooltip: 'Share product',
+                    icon: const Icon(Icons.share_outlined),
+                    onPressed: () {
+                      CommonServices().shareLink(product: controller.product);
+                    },
+                  ),
+                const CartBellButton(),
                 const ThemeToggleButton(),
-                const SizedBox(width: 8),
               ],
             ),
-            body: LayoutBuilder(
-              builder: (context, constraints) {
-                final isMobile = constraints.maxWidth < 750;
+            body: _buildBody(context: context, controller: controller),
+          ),
+        );
+      },
+    );
+  }
 
-                return SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(
-                    isMobile ? 16 : 28,
-                    isMobile
-                        ? kToolbarHeight +
-                              MediaQuery.of(context).padding.top / 1.6
-                        : kToolbarHeight + 10,
-                    isMobile ? 16 : 28,
-                    isMobile ? 16 : 28,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1150),
-                      child: isMobile
-                          ? _buildMobileLayout(
-                              context: context,
-                              controller: controller,
-                            )
-                          : _buildDesktopLayout(
-                              context: context,
-                              controller: controller,
-                            ),
+  Widget _buildBody({
+    required BuildContext context,
+    required ProductDetailsController controller,
+  }) {
+    if (controller.isLoading) {
+      return const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text('Loading product details...'),
+          ],
+        ),
+      );
+    }
+
+    if (controller.productOrNull == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.inventory_2_outlined,
+                size: 64,
+                color: AppColors.secondaryText,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                controller.errorMessage ?? 'Product not found.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 20),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                alignment: WrapAlignment.center,
+                children: [
+                  if (controller.productId != null &&
+                      controller.productId!.trim().isNotEmpty)
+                    ElevatedButton.icon(
+                      onPressed: () =>
+                          controller.loadProduct(controller.productId!.trim()),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
                     ),
+                  OutlinedButton(
+                    onPressed: () => Get.offNamed(AppRoutes.catalogue),
+                    child: const Text('Browse Catalogue'),
                   ),
-                );
-              },
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isMobile = constraints.maxWidth < 750;
+
+        return SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            isMobile ? 16 : 28,
+            isMobile
+                ? kToolbarHeight + MediaQuery.of(context).padding.top / 1.6
+                : kToolbarHeight + 10,
+            isMobile ? 16 : 28,
+            isMobile ? 16 : 28,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1150),
+              child: isMobile
+                  ? _buildMobileLayout(context: context, controller: controller)
+                  : _buildDesktopLayout(
+                      context: context,
+                      controller: controller,
+                    ),
             ),
           ),
         );

@@ -6,20 +6,20 @@ import '../../products/models/product_model.dart';
 import '../data/initial_products.dart';
 
 class ProductServices {
-  ProductServices({FirebaseFirestore? firestore})
-    : _firestore = firestore ?? FirebaseFirestore.instance;
+  ProductServices({this._firestore});
 
-  final FirebaseFirestore _firestore;
+  final FirebaseFirestore? _firestore;
+  FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;
   static bool _hasCheckedSeed = false;
 
   Future<void> seedInitialProductsIfEmpty() async {
     if (_hasCheckedSeed) return;
     try {
-      final snapshot = await _firestore.collection('products').limit(1).get();
+      final snapshot = await _db.collection('products').limit(1).get();
       if (snapshot.docs.isEmpty) {
-        final batch = _firestore.batch();
+        final batch = _db.batch();
         for (final product in initialCatalogueProducts) {
-          final docRef = _firestore
+          final docRef = _db
               .collection('products')
               .doc((product['id'] ?? product['slug']) as String);
           batch.set(docRef, product);
@@ -35,6 +35,82 @@ class ProductServices {
     }
   }
 
+  /// Fetches a single product by [productId] (or slug) from Firestore,
+  /// falling back to [initialCatalogueProducts] when unavailable.
+  Future<ProductModel?> fetchProductById(String productId) async {
+    final trimmedId = productId.trim();
+    if (trimmedId.isEmpty) return null;
+
+    try {
+      await seedInitialProductsIfEmpty();
+
+      final doc = await _db.collection('products').doc(trimmedId).get();
+      if (doc.exists && doc.data() != null) {
+        return _mapProductData(doc.id, doc.data()!);
+      }
+
+      final byIdQuery = await _db
+          .collection('products')
+          .where('id', isEqualTo: trimmedId)
+          .limit(1)
+          .get();
+      if (byIdQuery.docs.isNotEmpty) {
+        final match = byIdQuery.docs.first;
+        return _mapProductData(match.id, match.data());
+      }
+
+      final bySlugQuery = await _db
+          .collection('products')
+          .where('slug', isEqualTo: trimmedId)
+          .limit(1)
+          .get();
+      if (bySlugQuery.docs.isNotEmpty) {
+        final match = bySlugQuery.docs.first;
+        return _mapProductData(match.id, match.data());
+      }
+    } catch (e, stackTrace) {
+      log(
+        'Error fetching product by id ($trimmedId) from Firestore: $e $stackTrace',
+      );
+    }
+
+    return findInitialProductById(trimmedId);
+  }
+
+  /// Finds a product by [productId] or slug from [initialCatalogueProducts].
+  static ProductModel? findInitialProductById(String productId) {
+    final trimmed = productId.trim();
+    if (trimmed.isEmpty) return null;
+
+    for (final item in initialCatalogueProducts) {
+      if (item['id']?.toString() == trimmed ||
+          item['slug']?.toString() == trimmed) {
+        final copy = Map<String, dynamic>.from(item);
+        if (copy['is_active'] == false) return null;
+        copy['id'] = (copy['id'] ?? copy['slug'] ?? trimmed).toString();
+        if (copy['price'] == null && copy['min_price'] != null) {
+          copy['price'] = copy['min_price'];
+        }
+        return ProductModel.fromJson(copy);
+      }
+    }
+    return null;
+  }
+
+  ProductModel? _mapProductData(String docId, Map<String, dynamic> rawData) {
+    final data = Map<String, dynamic>.from(rawData);
+    if (data['is_active'] == false) return null;
+    if (!data.containsKey('id') ||
+        data['id'] == null ||
+        data['id'].toString().isEmpty) {
+      data['id'] = docId;
+    }
+    if (data['price'] == null && data['min_price'] != null) {
+      data['price'] = data['min_price'];
+    }
+    return ProductModel.fromJson(data);
+  }
+
   Future<List<ProductModel>> fetchProducts({
     int page = 0,
     int limit = 10,
@@ -48,7 +124,7 @@ class ProductServices {
     try {
       await seedInitialProductsIfEmpty();
 
-      final snapshot = await _firestore.collection('products').get();
+      final snapshot = await _db.collection('products').get();
 
       List<Map<String, dynamic>> allData = snapshot.docs.map((doc) {
         final data = Map<String, dynamic>.from(doc.data());

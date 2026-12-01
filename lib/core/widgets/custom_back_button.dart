@@ -11,10 +11,15 @@ class CustomBackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IconButton(
+      style: const ButtonStyle(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+        padding: WidgetStatePropertyAll(EdgeInsets.zero),
+      ),
+      iconSize: 20,
       icon: Icon(
         Icons.arrow_back_ios_new_rounded,
         color: color ?? AppColors.text,
-        size: 20,
       ),
       onPressed: onPressed ?? () => Get.back(),
     );

@@ -8,6 +8,7 @@ import 'package:gifting/core/constants/constants.dart';
 import 'package:gifting/core/services/hive_services.dart';
 import 'package:gifting/features/payment/models/payment_result.dart';
 import 'package:gifting/features/payment/services/payment_services.dart';
+import 'package:gifting/features/payment/services/razorpay_web_checkout.dart';
 import 'package:gifting/features/products/models/product_model.dart';
 import 'package:hive/hive.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
@@ -34,9 +35,16 @@ class RazorpayPaymentService implements IRazorpayPaymentService {
 
   @override
   Future<void> initialize() async {
-    if (_initialized || kIsWeb || Get.testMode) {
+    if (_initialized || Get.testMode) {
       return;
     }
+
+    if (kIsWeb) {
+      _initialized = await ensureRazorpayWebSdkLoaded();
+      log('[Razorpay] Web SDK loaded: $_initialized');
+      return;
+    }
+
     try {
       _razorpay = Razorpay();
       _razorpay?.on(Razorpay.EVENT_PAYMENT_SUCCESS, _handlePaymentSuccess);
@@ -59,9 +67,29 @@ class RazorpayPaymentService implements IRazorpayPaymentService {
     }
   }
 
-  void _handlePaymentSuccess(PaymentSuccessResponse response) async {
+  void _handlePaymentSuccess(PaymentSuccessResponse response) {
+    _completePaymentSuccess(
+      paymentId: response.paymentId ?? '',
+      orderId: response.orderId,
+      signature: response.signature,
+    );
+  }
+
+  Future<void> _completePaymentSuccess({
+    required String paymentId,
+    String? orderId,
+    String? signature,
+    Completer<PaymentResult>? targetCompleter,
+  }) async {
+    final completer = targetCompleter ?? _pendingCompleter;
+    if (completer != null && !identical(completer, _pendingCompleter)) {
+      return;
+    }
+
+    final effectiveOrderId =
+        (orderId != null && orderId.isNotEmpty) ? orderId : (_currentOrderId ?? '');
     log(
-      '[Razorpay] Payment Success: paymentId=${response.paymentId}, orderId=${response.orderId}',
+      '[Razorpay] Payment Success: paymentId=$paymentId, orderId=$effectiveOrderId',
     );
 
     await _clearActiveSession();
@@ -70,15 +98,15 @@ class RazorpayPaymentService implements IRazorpayPaymentService {
       try {
         final data = await paymentServices.verifyPayment(
           currentDbPaymentId: _currentDbPaymentId!,
-          orderId: response.orderId ?? _currentOrderId ?? '',
-          paymentId: response.paymentId ?? '',
-          signature: response.signature ?? '',
+          orderId: effectiveOrderId,
+          paymentId: paymentId,
+          signature: signature ?? '',
         );
 
         if (data is Map && data['error'] != null) {
           log('[Razorpay] Verification rejected: ${data['error']}');
-          if (_pendingCompleter != null && !_pendingCompleter!.isCompleted) {
-            _pendingCompleter!.complete(
+          if (completer != null && !completer.isCompleted) {
+            completer.complete(
               PaymentResult.failure(
                 errorMessage: 'Payment verification failed: ${data['error']}',
                 errorReason: 'verification_failed',
@@ -93,34 +121,30 @@ class RazorpayPaymentService implements IRazorpayPaymentService {
       }
     }
 
-    if (_pendingCompleter != null && !_pendingCompleter!.isCompleted) {
-      _pendingCompleter!.complete(
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(
         PaymentResult.success(
-          paymentId: response.paymentId ?? '',
-          orderId: response.orderId ?? _currentOrderId,
-          signature: response.signature,
+          paymentId: paymentId,
+          orderId: effectiveOrderId.isNotEmpty ? effectiveOrderId : _currentOrderId,
+          signature: signature,
         ),
       );
     }
   }
 
-  void _handlePaymentError(PaymentFailureResponse response) async {
-    log(
-      '[Razorpay] Payment Error: code=${response.code}, message=${response.message}',
-    );
-
-    await _clearActiveSession();
-
+  void _handlePaymentError(PaymentFailureResponse response) {
     final isCancelled = response.code == Razorpay.PAYMENT_CANCELLED;
-    String reason = 'gateway_error';
-    String userMessage = response.message ?? 'Payment failed';
+    var reason = 'gateway_error';
+    var userMessage = response.message ?? 'Payment failed';
 
     if (response.code == Razorpay.NETWORK_ERROR) {
       reason = 'network_error';
-      userMessage = 'Network connection was lost during payment. If any amount was debited from your account, it will be automatically refunded by your bank within 3–5 working days.';
+      userMessage =
+          'Network connection was lost during payment. If any amount was debited from your account, it will be automatically refunded by your bank within 3–5 working days.';
     } else if (response.code == Razorpay.TLS_ERROR) {
       reason = 'tls_error';
-      userMessage = 'Secure connection to bank servers failed. Please check your internet connection and try again.';
+      userMessage =
+          'Secure connection to bank servers failed. Please check your internet connection and try again.';
     } else if (response.code == Razorpay.INVALID_OPTIONS) {
       reason = 'invalid_options';
       userMessage =
@@ -136,18 +160,124 @@ class RazorpayPaymentService implements IRazorpayPaymentService {
           msgLower.contains('declined') ||
           msgLower.contains('server')) {
         reason = 'bank_server_down';
-        userMessage = 'Bank servers are temporarily unavailable or timed out. If money was debited, your bank will refund it within 24–48 hours.';
+        userMessage =
+            'Bank servers are temporarily unavailable or timed out. If money was debited, your bank will refund it within 24–48 hours.';
       }
     }
+
+    _completePaymentFailure(
+      errorCodeStr: response.code.toString(),
+      errorCode: response.code,
+      errorReason: reason,
+      userMessage: userMessage,
+      isCancelled: isCancelled,
+    );
+  }
+
+  /// Maps a Razorpay Web Checkout error payload to normalized payment failure fields.
+  static ({
+    String errorCodeStr,
+    int? errorCode,
+    String errorReason,
+    String userMessage,
+    bool isCancelled,
+  }) mapWebError(RazorpayWebError error) {
+    final rawCode = (error.code ?? '').toUpperCase();
+    final rawReason = (error.reason ?? '').toLowerCase();
+    final rawDesc = (error.description != null && error.description!.isNotEmpty)
+        ? error.description!
+        : 'Payment failed';
+    final descLower = rawDesc.toLowerCase();
+
+    var isCancelled = false;
+    int? mappedCode = Razorpay.UNKNOWN_ERROR;
+    var reason = rawReason.isNotEmpty ? rawReason : 'gateway_error';
+    var userMessage = rawDesc;
+
+    if (rawReason.contains('cancel') || rawCode.contains('CANCEL')) {
+      isCancelled = true;
+      mappedCode = Razorpay.PAYMENT_CANCELLED;
+      reason = 'user_cancelled';
+      userMessage = 'Payment was cancelled by the user.';
+    } else if (rawCode == 'NETWORK_ERROR' ||
+        rawReason.contains('network') ||
+        descLower.contains('network')) {
+      mappedCode = Razorpay.NETWORK_ERROR;
+      reason = 'network_error';
+      userMessage =
+          'Network connection was lost during payment. If any amount was debited from your account, it will be automatically refunded by your bank within 3–5 working days.';
+    } else if (rawCode == 'BAD_REQUEST_ERROR' &&
+        (descLower.contains('key') ||
+            descLower.contains('invalid') ||
+            rawReason.contains('validation'))) {
+      mappedCode = Razorpay.INVALID_OPTIONS;
+      reason = 'invalid_options';
+      userMessage = rawDesc.isNotEmpty
+          ? rawDesc
+          : 'Invalid Razorpay configuration or key. Check your Razorpay Key ID.';
+    } else if (rawCode == 'GATEWAY_ERROR' ||
+        rawCode == 'SERVER_ERROR' ||
+        descLower.contains('bank') ||
+        descLower.contains('timeout') ||
+        descLower.contains('unavailable') ||
+        descLower.contains('declined') ||
+        descLower.contains('server')) {
+      reason = 'bank_server_down';
+      userMessage =
+          'Bank servers are temporarily unavailable or timed out. If money was debited, your bank will refund it within 24–48 hours.';
+    }
+
+    return (
+      errorCodeStr: rawCode.isNotEmpty ? rawCode : mappedCode.toString(),
+      errorCode: mappedCode,
+      errorReason: reason,
+      userMessage: userMessage,
+      isCancelled: isCancelled,
+    );
+  }
+
+  void _handleWebPaymentError(
+    RazorpayWebError error, {
+    Completer<PaymentResult>? targetCompleter,
+  }) {
+    final mapped = mapWebError(error);
+    _completePaymentFailure(
+      errorCodeStr: mapped.errorCodeStr,
+      errorCode: mapped.errorCode,
+      errorReason: mapped.errorReason,
+      userMessage: mapped.userMessage,
+      isCancelled: mapped.isCancelled,
+      targetCompleter: targetCompleter,
+    );
+  }
+
+  Future<void> _completePaymentFailure({
+    required String errorCodeStr,
+    int? errorCode,
+    required String errorReason,
+    required String userMessage,
+    required bool isCancelled,
+    Completer<PaymentResult>? targetCompleter,
+  }) async {
+    final completer = targetCompleter ?? _pendingCompleter;
+    if (completer != null && !identical(completer, _pendingCompleter)) {
+      return;
+    }
+
+    log(
+      '[Razorpay] Payment Error: code=$errorCodeStr, reason=$errorReason, message=$userMessage',
+    );
+
+    await _clearActiveSession();
 
     // Update Firestore 'payments' document with failure status and error details
     if (_currentDbPaymentId != null) {
       try {
         await paymentServices.recordPaymentFailure(
           currentDbPaymentId: _currentDbPaymentId!,
-          errorCode: response.code.toString(),
+          errorCode: errorCodeStr,
           errorDescription: userMessage,
-          errorReason: reason,
+          errorReason: errorReason,
           isCancelled: isCancelled,
         );
       } catch (e) {
@@ -155,17 +285,17 @@ class RazorpayPaymentService implements IRazorpayPaymentService {
       }
     }
 
-    if (_pendingCompleter != null && !_pendingCompleter!.isCompleted) {
+    if (completer != null && !completer.isCompleted) {
       if (isCancelled) {
-        _pendingCompleter!.complete(
+        completer.complete(
           PaymentResult.cancelled(message: userMessage),
         );
       } else {
-        _pendingCompleter!.complete(
+        completer.complete(
           PaymentResult.failure(
             errorMessage: userMessage,
-            errorCode: response.code,
-            errorReason: reason,
+            errorCode: errorCode,
+            errorReason: errorReason,
           ),
         );
       }
@@ -199,30 +329,9 @@ class RazorpayPaymentService implements IRazorpayPaymentService {
       );
     }
 
-    if (kIsWeb) {
-      return PaymentResult.failure(
-        errorMessage:
-            'Razorpay checkout is currently supported on mobile platforms.',
-        errorReason: 'unsupported_platform',
-      );
-    }
-
     if (!_initialized) {
       await initialize();
     }
-
-    // Cancel any previous pending checkout attempt
-    if (_pendingCompleter != null && !_pendingCompleter!.isCompleted) {
-      _pendingCompleter!.complete(
-        PaymentResult.cancelled(message: 'Superseded by new payment request'),
-      );
-    }
-
-    _pendingCompleter = Completer<PaymentResult>();
-    _currentDbPaymentId = null;
-    _currentOrderId = null;
-
-    final clientRequestId = const Uuid().v4();
 
     int totalRupees = 0;
     for (final ProductModel p in cart) {
@@ -237,6 +346,20 @@ class RazorpayPaymentService implements IRazorpayPaymentService {
         errorReason: 'amount_too_low',
       );
     }
+
+    // Cancel any previous pending checkout attempt
+    if (_pendingCompleter != null && !_pendingCompleter!.isCompleted) {
+      _pendingCompleter!.complete(
+        PaymentResult.cancelled(message: 'Superseded by new payment request'),
+      );
+    }
+
+    final completer = Completer<PaymentResult>();
+    _pendingCompleter = completer;
+    _currentDbPaymentId = null;
+    _currentOrderId = null;
+
+    final clientRequestId = const Uuid().v4();
 
     // Create payment order record in Firebase
     try {
@@ -293,7 +416,7 @@ class RazorpayPaymentService implements IRazorpayPaymentService {
 
     if (isPlaceholderKey && Get.context != null) {
       log(
-        '[Razorpay] Placeholder key detected ($Constants.razorpayKey). Prompting test mode simulation.',
+        '[Razorpay] Placeholder key detected (${Constants.razorpayKey}). Prompting test mode simulation.',
       );
 
       final shouldSimulate = await Get.dialog<bool>(
@@ -424,7 +547,11 @@ class RazorpayPaymentService implements IRazorpayPaymentService {
     };
 
     try {
-      _razorpay?.open(options);
+      if (kIsWeb) {
+        await _openWebCheckout(options, completer);
+      } else {
+        _razorpay?.open(options);
+      }
     } catch (e) {
       log('[Razorpay] Open checkout exception: $e');
       await _clearActiveSession();
@@ -440,8 +567,8 @@ class RazorpayPaymentService implements IRazorpayPaymentService {
           log('[Razorpay] Error recording open exception in Firebase: $err');
         }
       }
-      if (!_pendingCompleter!.isCompleted) {
-        _pendingCompleter!.complete(
+      if (!completer.isCompleted) {
+        completer.complete(
           PaymentResult.failure(
             errorMessage: e.toString(),
             errorReason: 'exception',
@@ -450,11 +577,65 @@ class RazorpayPaymentService implements IRazorpayPaymentService {
       }
     }
 
-    return _pendingCompleter!.future;
+    return completer.future;
+  }
+
+  Future<void> _openWebCheckout(
+    Map<String, dynamic> options,
+    Completer<PaymentResult> completer,
+  ) async {
+    final loaded = await ensureRazorpayWebSdkLoaded();
+    if (!loaded) {
+      await _completePaymentFailure(
+        errorCodeStr: 'SDK_LOAD_ERROR',
+        errorCode: Razorpay.NETWORK_ERROR,
+        errorReason: 'network_error',
+        userMessage:
+            'Unable to load Razorpay Checkout. Please check your internet connection or disable ad blockers and try again.',
+        isCancelled: false,
+        targetCompleter: completer,
+      );
+      return;
+    }
+
+    if (!identical(_pendingCompleter, completer) || completer.isCompleted) {
+      return;
+    }
+
+    openRazorpayWebCheckout(
+      options: options,
+      onSuccess: (response) {
+        _completePaymentSuccess(
+          paymentId: response.paymentId,
+          orderId: response.orderId,
+          signature: response.signature,
+          targetCompleter: completer,
+        );
+      },
+      onFailure: (error) => _handleWebPaymentError(
+        error,
+        targetCompleter: completer,
+      ),
+      onCancelled: () {
+        _completePaymentFailure(
+          errorCodeStr: Razorpay.PAYMENT_CANCELLED.toString(),
+          errorCode: Razorpay.PAYMENT_CANCELLED,
+          errorReason: 'user_cancelled',
+          userMessage: 'Payment was cancelled by the user.',
+          isCancelled: true,
+          targetCompleter: completer,
+        );
+      },
+    );
   }
 
   @override
   void dispose() {
+    if (_pendingCompleter != null && !_pendingCompleter!.isCompleted) {
+      _pendingCompleter!.complete(
+        PaymentResult.cancelled(message: 'Checkout disposed.'),
+      );
+    }
     _razorpay?.clear();
     _initialized = false;
   }

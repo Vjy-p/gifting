@@ -108,7 +108,12 @@
         document.body.style.background = "transparent";
       }
     </script>
-    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <script
+      src="https://checkout.razorpay.com/v1/checkout.js"
+      async
+      onload="this.dataset.rzpState='loaded'"
+      onerror="this.dataset.rzpState='error'"
+    ></script>
     <meta
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
       name="viewport"

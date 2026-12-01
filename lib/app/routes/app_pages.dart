@@ -28,6 +28,7 @@ import 'package:gifting/features/support/controller/support_controller.dart';
 import 'package:gifting/features/support/views/support_screen.dart';
 
 import '../../features/catalogue/controllers/catalogue_controller.dart';
+import '../../features/products/models/product_model.dart';
 import 'app_routes.dart';
 
 class AppPages {
@@ -98,8 +99,37 @@ class AppPages {
       name: AppRoutes.productDetails,
       page: () => const ProductDetailsScreen(),
       binding: BindingsBuilder(() {
+        final args = Get.arguments;
+        ProductModel? product;
+        String? productId;
+        String? tag;
+
+        if (args is ProductModel) {
+          product = args;
+        } else if (args is String && args.isNotEmpty) {
+          productId = args;
+        } else if (args is Map) {
+          if (args['product'] is ProductModel) {
+            product = args['product'] as ProductModel;
+          }
+          if (args['productId'] != null) {
+            productId = args['productId'].toString();
+          } else if (args['id'] != null) {
+            productId = args['id'].toString();
+          }
+          if (args['tag'] is String) {
+            tag = args['tag'] as String;
+          }
+        }
+
+        productId ??= Get.parameters['id'] ?? Get.parameters['productId'];
+
         Get.lazyPut<ProductDetailsController>(
-          () => ProductDetailsController(product: Get.arguments),
+          () => ProductDetailsController(
+            product: product,
+            productId: productId,
+          ),
+          tag: tag,
         );
       }),
     ),

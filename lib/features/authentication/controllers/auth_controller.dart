@@ -2,6 +2,7 @@ import 'dart:developer';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:get/get.dart';
+import 'package:gifting/core/services/deep_link_service.dart';
 import 'package:gifting/core/widgets/custom_toast.dart';
 import 'package:gifting/features/authentication/services/auth_services.dart';
 
@@ -56,6 +57,7 @@ class AuthController extends GetxController {
       isLoading.value = false;
       if (response == true) {
         Get.offAllNamed(AppRoutes.home);
+        DeepLinkService.instance.markAppReady(isAuthenticated: true);
       }
     } on FirebaseAuthException catch (error, stackTree) {
       isLoading.value = false;
@@ -93,6 +95,7 @@ class AuthController extends GetxController {
       );
       if (response == true) {
         Get.offAllNamed(AppRoutes.home);
+        DeepLinkService.instance.markAppReady(isAuthenticated: true);
       }
     } on FirebaseAuthException catch (error, stackTree) {
       log('Error login $error, $stackTree ');
@@ -111,6 +114,7 @@ class AuthController extends GetxController {
   }
 
   Future<void> logout() async {
+    DeepLinkService.instance.resetOnLogout();
     await authServices.logout();
     if (Get.isRegistered<AuthController>()) {
       Get.delete<AuthController>(force: true);

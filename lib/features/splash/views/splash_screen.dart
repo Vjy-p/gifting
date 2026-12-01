@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:get/get.dart';
 import 'package:gifting/app/routes/app_routes.dart';
+import 'package:gifting/core/services/deep_link_service.dart';
 import 'package:gifting/core/theme/app_colors.dart';
 import 'package:gifting/features/authentication/services/local_auth_services.dart';
 
@@ -49,10 +50,13 @@ class _SplashScreenState extends State<SplashScreen> {
 
     if (isLoggedIn) {
       Get.offAllNamed(AppRoutes.home);
+      DeepLinkService.instance.markAppReady(isAuthenticated: true);
     } else if (user != null) {
       Get.offAllNamed(AppRoutes.login);
+      DeepLinkService.instance.markAppReady(isAuthenticated: false);
     } else {
       Get.offAllNamed(AppRoutes.signup);
+      DeepLinkService.instance.markAppReady(isAuthenticated: false);
     }
   }
 

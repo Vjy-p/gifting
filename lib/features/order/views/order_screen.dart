@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:gifting/app/routes/app_routes.dart';
 import 'package:gifting/core/theme/app_colors.dart';
-import 'package:gifting/core/widgets/custom_back_button.dart';
 import 'package:gifting/features/cart/views/cart_bell_button.dart';
-import 'package:gifting/features/notifications/views/widgets/notification_bell_button.dart';
 import 'package:gifting/features/order/controllers/order_controller.dart';
 import 'package:gifting/features/order/models/order_status.dart';
 import 'package:gifting/features/order/views/widgets/order_card.dart';
@@ -18,19 +16,21 @@ class OrderScreen extends StatelessWidget {
         ? Get.find<OrderController>()
         : Get.put(OrderController());
 
+    bool isMobile = MediaQuery.of(context).size.width < 750;
+
     return Scaffold(
       appBar: AppBar(
-        leading: const CustomBackButton(),
+        // leading: const CustomBackButton(),
         centerTitle: false,
-        title: const Text(
-          'My Orders',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        actions: const [
-          CartBellButton(),
-          NotificationBellButton(),
-          SizedBox(width: 8),
-        ],
+        title: const Text('My Orders'),
+        actionsPadding: const EdgeInsets.only(right: 12),
+        actions: isMobile
+            ? const [
+                CartBellButton(),
+                // NotificationBellButton(),
+                // SizedBox(width: 8),
+              ]
+            : null,
       ),
       body: Obx(() {
         if (controller.isLoading.value && controller.orders.isEmpty) {

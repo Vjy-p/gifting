@@ -4,6 +4,7 @@ import 'dart:developer';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:gifting/core/services/notification_service.dart';
 import 'package:gifting/features/order/models/order_model.dart';
 import 'package:gifting/features/payment/models/payment_model.dart';
@@ -89,7 +90,15 @@ class PaymentServices {
         final amountInPaise = (paymentData['amount'] as num?)?.toInt() ?? 0;
         final totalRupees = amountInPaise > 0 ? (amountInPaise / 100.0) : 0.0;
 
-        final fcmToken = await NotificationService.getToken();
+        String? fcmToken;
+        try {
+          fcmToken = await NotificationService.getToken().timeout(
+            const Duration(seconds: 2),
+            onTimeout: () => NotificationService.cachedActiveToken,
+          );
+        } catch (_) {
+          fcmToken = NotificationService.cachedActiveToken;
+        }
 
         final orderData = <String, dynamic>{
           'id': orderDocId,
@@ -215,7 +224,13 @@ class PaymentServices {
             .doc(paymentId)
             .set(paymentData);
 
-        FirebaseMessaging.instance.subscribeToTopic(orderRefId);
+        if (!kIsWeb) {
+          try {
+            await FirebaseMessaging.instance.subscribeToTopic(orderRefId);
+          } catch (e) {
+            log('[PaymentServices] subscribeToTopic error: $e');
+          }
+        }
       }
 
       return {'status': 200, 'payment': paymentData};

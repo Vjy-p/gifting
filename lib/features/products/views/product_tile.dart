@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:gifting/core/services/common_services.dart';
 import 'package:gifting/core/theme/app_colors.dart';
 import 'package:gifting/features/products/models/product_model.dart';
 
@@ -28,8 +29,26 @@ class ProductTile extends StatelessWidget {
               child: Container(
                 // width: 48,
                 color: Theme.of(context).colorScheme.surfaceContainerLow,
-                child: Center(
-                  child: productImage(imageUrl: product.imageUrl ?? ''),
+                alignment: Alignment.center,
+                child: Stack(
+                  alignment: AlignmentGeometry.center,
+                  children: [
+                    productImage(imageUrl: product.imageUrl ?? ''),
+                    Positioned(
+                      top: 8,
+                      right: 0,
+                      child: IconButton(
+                        style: const ButtonStyle(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () {
+                          CommonServices().shareLink(product: product);
+                        },
+                        icon: const Icon(Icons.share),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

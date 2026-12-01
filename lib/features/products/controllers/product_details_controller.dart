@@ -3,6 +3,7 @@ import 'dart:developer';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:get/get.dart';
 import 'package:gifting/features/authentication/services/local_auth_services.dart';
+import 'package:gifting/features/catalogue/services/product_services.dart';
 import 'package:gifting/features/enquiries/controllers/enquiry_controller.dart';
 import 'package:gifting/features/enquiries/models/enquiry_model.dart';
 import 'package:gifting/features/enquiries/services/enquiry_services.dart';
@@ -12,28 +13,83 @@ import 'package:gifting/features/profile/controllers/profile_controller.dart';
 import '../models/product_model.dart';
 
 class ProductDetailsController extends GetxController {
-  ProductDetailsController({required this.product});
+  ProductDetailsController({
+    this._product,
+    this.productId,
+    this._productServices,
+  });
 
-  final ProductModel product;
+  final String? productId;
+  final ProductServices? _productServices;
+
+  ProductModel? _product;
+  ProductModel? get productOrNull => _product;
+  ProductModel get product => _product!;
+
+  bool isLoading = false;
+  String? errorMessage;
   bool _enquiryRecorded = false;
 
+  @override
+  void onInit() {
+    super.onInit();
+    if (_product == null) {
+      final id = productId?.trim();
+      if (id != null && id.isNotEmpty) {
+        loadProduct(id);
+      } else {
+        errorMessage = 'Product not found.';
+      }
+    }
+  }
+
+  /// Loads product details by [id] when navigated via deep link.
+  Future<void> loadProduct(String id) async {
+    isLoading = true;
+    errorMessage = null;
+    update();
+
+    try {
+      final fetched = await (_productServices ?? ProductServices())
+          .fetchProductById(id);
+      if (fetched != null) {
+        _product = fetched;
+        errorMessage = null;
+      } else {
+        errorMessage = 'Product not found.';
+      }
+    } catch (e, stackTrace) {
+      log('[ProductDetails] Error loading product $id: $e $stackTrace');
+      errorMessage = 'Unable to load product details.';
+    } finally {
+      isLoading = false;
+      update();
+    }
+  }
+
   void increaseQuantity() {
-    product.quantity++;
+    final current = _product;
+    if (current == null) return;
+    current.quantity++;
     update();
   }
 
   void decreaseQuantity() {
-    if (product.quantity > 1) {
-      product.quantity--;
+    final current = _product;
+    if (current == null) return;
+    if (current.quantity > 1) {
+      current.quantity--;
       update();
     }
   }
 
   void toggleCustomisation(String option) {
-    if (product.selectedCustomisations.contains(option)) {
-      product.selectedCustomisations.remove(option);
+    final current = _product;
+    if (current == null) return;
+    if (current.selectedCustomisations.contains(option)) {
+      current.selectedCustomisations.remove(option);
     } else {
-      product.selectedCustomisations.add(option);
+      current.selectedCustomisations.add(option);
     }
     update();
   }
@@ -41,7 +97,8 @@ class ProductDetailsController extends GetxController {
   /// Automatically records an enquiry for this viewed product to both
   /// local Hive storage and the backend Firestore database when the user exits.
   Future<void> recordEnquiryOnExit() async {
-    if (_enquiryRecorded) return;
+    if (_enquiryRecorded || _product == null) return;
+    final product = _product!;
     _enquiryRecorded = true;
 
     try {

@@ -165,6 +165,12 @@ class NotificationService {
 
   /// Sets up flutter_local_notifications plugins, channels, and click callbacks
   static Future<void> _initializeLocalNotifications() async {
+    // On web, foreground notifications use the in-app banner and background push
+    // is handled by firebase-messaging-sw.js. Initializing flutter_local_notifications_web
+    // registers a competing service worker and hooks navigator.serviceWorker.onmessage,
+    // which throws TypeError on non-FLN service worker messages (e.g. FCM).
+    if (kIsWeb) return;
+
     try {
       const androidSettings = AndroidInitializationSettings(
         '@mipmap/launcher_icon',
@@ -211,6 +217,8 @@ class NotificationService {
     String? orderNumber,
     String? status,
   }) async {
+    if (kIsWeb) return;
+
     try {
       final androidDetails = AndroidNotificationDetails(
         _orderChannel.id,

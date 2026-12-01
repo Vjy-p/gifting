@@ -3,15 +3,22 @@ import 'dart:developer';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:get/get.dart';
 import 'package:gifting/core/widgets/custom_toast.dart';
 import 'package:gifting/features/order/models/order_model.dart';
 
 class OrderController extends GetxController {
+  OrderController({this._firestoreOverride, this._authOverride});
+
   static OrderController get to => Get.find<OrderController>();
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore? _firestoreOverride;
+  final FirebaseAuth? _authOverride;
+
+  FirebaseFirestore get _firestore =>
+      _firestoreOverride ?? FirebaseFirestore.instance;
+  FirebaseAuth get _auth => _authOverride ?? FirebaseAuth.instance;
 
   final RxList<OrderModel> orders = <OrderModel>[].obs;
   final RxList<OrderModel> filteredOrders = <OrderModel>[].obs;
@@ -39,19 +46,27 @@ class OrderController extends GetxController {
   }
 
   void _listenToAuth() {
-    _authSubscription = _auth.authStateChanges().listen((user) {
-      if (user != null) {
-        startListeningToOrders(user.uid);
-      } else {
-        _ordersSubscription?.cancel();
-        orders.clear();
-        filteredOrders.clear();
-      }
-    });
+    if (_authOverride == null && Firebase.apps.isEmpty) {
+      return;
+    }
 
-    final currentUser = _auth.currentUser;
-    if (currentUser != null) {
-      startListeningToOrders(currentUser.uid);
+    try {
+      _authSubscription = _auth.authStateChanges().listen((user) {
+        if (user != null) {
+          startListeningToOrders(user.uid);
+        } else {
+          _ordersSubscription?.cancel();
+          orders.clear();
+          filteredOrders.clear();
+        }
+      });
+
+      final currentUser = _auth.currentUser;
+      if (currentUser != null) {
+        startListeningToOrders(currentUser.uid);
+      }
+    } catch (e) {
+      log('[OrderController] Auth listener unavailable: $e');
     }
   }
 
@@ -138,12 +153,59 @@ class OrderController extends GetxController {
     filteredOrders.assignAll(result);
   }
 
-  /// Streams a single order for live tracking in OrderDetailsScreen
+  /// Streams a single order for live tracking in OrderDetailsScreen.
+  ///
+  /// Matches by Firestore document ID first, falling back to `order_id` or
+  /// `order_number` queries when deep-linked by order number.
   Stream<OrderModel?> streamOrder(String orderId) {
-    return _firestore.collection('orders').doc(orderId).snapshots().map((doc) {
-      if (!doc.exists || doc.data() == null) return null;
-      return OrderModel.fromFirestore(doc);
-    });
+    try {
+      final trimmed = orderId.trim();
+      if (trimmed.isEmpty) {
+        return Stream.value(null);
+      }
+
+      if (_firestoreOverride == null && Firebase.apps.isEmpty) {
+        final cached = orders.where(
+          (o) =>
+              o.id == trimmed ||
+              o.orderId == trimmed ||
+              o.orderNumber == trimmed,
+        );
+        return Stream.value(cached.isNotEmpty ? cached.first : null);
+      }
+
+      return _firestore.collection('orders').doc(trimmed).snapshots().asyncMap((
+        doc,
+      ) async {
+        if (doc.exists && doc.data() != null) {
+          return OrderModel.fromFirestore(doc);
+        }
+
+        final byOrderId = await _firestore
+            .collection('orders')
+            .where('order_id', isEqualTo: trimmed)
+            .limit(1)
+            .get();
+        if (byOrderId.docs.isNotEmpty) {
+          return OrderModel.fromFirestore(byOrderId.docs.first);
+        }
+
+        final byOrderNumber = await _firestore
+            .collection('orders')
+            .where('order_number', isEqualTo: trimmed)
+            .limit(1)
+            .get();
+        if (byOrderNumber.docs.isNotEmpty) {
+          return OrderModel.fromFirestore(byOrderNumber.docs.first);
+        }
+
+        return null;
+      });
+    } catch (e) {
+      log('[OrderController] Error load order: $e');
+      customToast(title: 'Error', text: 'Failed to load order: $e');
+      return Stream.value(null);
+    }
   }
 
   /// Cancels an order if eligible (only when status == OrderStatus.newOrder)

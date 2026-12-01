@@ -9,7 +9,9 @@ import 'package:gifting/features/payment/models/payment_result.dart';
 import 'package:gifting/features/payment/models/payment_status.dart';
 import 'package:gifting/features/payment/services/payment_services.dart';
 import 'package:gifting/features/payment/services/razorpay_payment_service.dart';
+import 'package:gifting/features/payment/services/razorpay_web_checkout.dart';
 import 'package:gifting/features/products/models/product_model.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
 
 class MockLocalCartServices implements LocalCartServices {
   final List<ProductModel> _storage = [];
@@ -269,6 +271,66 @@ void main() {
       );
       expect(bankResult.isBankDowntime, true);
       expect(bankResult.isNetworkError, false);
+    });
+
+    test('RazorpayPaymentService.mapWebError maps web error payloads', () {
+      final networkMapped = RazorpayPaymentService.mapWebError(
+        const RazorpayWebError(
+          code: 'NETWORK_ERROR',
+          description: 'Network error occurred',
+          reason: 'network_error',
+        ),
+      );
+      expect(networkMapped.errorCode, Razorpay.NETWORK_ERROR);
+      expect(networkMapped.errorReason, 'network_error');
+      expect(networkMapped.isCancelled, false);
+
+      final cancelledMapped = RazorpayPaymentService.mapWebError(
+        const RazorpayWebError(
+          code: 'BAD_REQUEST_ERROR',
+          description: 'Payment cancelled by user',
+          reason: 'payment_cancelled',
+        ),
+      );
+      expect(cancelledMapped.errorCode, Razorpay.PAYMENT_CANCELLED);
+      expect(cancelledMapped.errorReason, 'user_cancelled');
+      expect(cancelledMapped.isCancelled, true);
+
+      final invalidOptionsMapped = RazorpayPaymentService.mapWebError(
+        const RazorpayWebError(
+          code: 'BAD_REQUEST_ERROR',
+          description: 'Invalid key id provided',
+          reason: 'input_validation_failed',
+        ),
+      );
+      expect(invalidOptionsMapped.errorCode, Razorpay.INVALID_OPTIONS);
+      expect(invalidOptionsMapped.errorReason, 'invalid_options');
+      expect(invalidOptionsMapped.isCancelled, false);
+
+      final gatewayMapped = RazorpayPaymentService.mapWebError(
+        const RazorpayWebError(
+          code: 'GATEWAY_ERROR',
+          description: 'Gateway timed out',
+          reason: 'payment_failed',
+        ),
+      );
+      expect(gatewayMapped.errorCodeStr, 'GATEWAY_ERROR');
+      expect(gatewayMapped.errorReason, 'bank_server_down');
+      expect(gatewayMapped.isCancelled, false);
+    });
+
+    test('Non-web stub reports unsupported when invoked directly', () async {
+      expect(await ensureRazorpayWebSdkLoaded(), false);
+
+      RazorpayWebError? capturedError;
+      openRazorpayWebCheckout(
+        options: {'key': 'rzp_test_123'},
+        onSuccess: (_) {},
+        onFailure: (err) => capturedError = err,
+        onCancelled: () {},
+      );
+      expect(capturedError?.code, 'UNSUPPORTED_PLATFORM');
+      expect(capturedError?.reason, 'unsupported_platform');
     });
   });
 }

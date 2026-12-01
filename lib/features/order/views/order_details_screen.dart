@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:gifting/app/routes/app_routes.dart';
+import 'package:gifting/core/services/common_services.dart';
 import 'package:gifting/core/theme/app_colors.dart';
 import 'package:gifting/core/widgets/custom_back_button.dart';
 import 'package:gifting/core/widgets/custom_toast.dart';
@@ -13,33 +14,91 @@ import 'package:intl/intl.dart';
 class OrderDetailsScreen extends StatelessWidget {
   const OrderDetailsScreen({super.key});
 
+  (OrderModel?, String) _resolveOrderArgs(BuildContext context) {
+    final dynamic arg =
+        ModalRoute.of(context)?.settings.arguments ?? Get.arguments;
+
+    OrderModel? initialOrder;
+    String orderId = '';
+
+    if (arg is OrderModel) {
+      initialOrder = arg;
+      orderId = arg.id;
+    } else if (arg is String) {
+      orderId = arg.trim();
+    } else if (arg is Map) {
+      if (arg['order'] is OrderModel) {
+        initialOrder = arg['order'] as OrderModel;
+      }
+      if (arg['orderId'] != null) {
+        orderId = arg['orderId'].toString().trim();
+      } else if (arg['id'] != null) {
+        orderId = arg['id'].toString().trim();
+      } else if (initialOrder != null) {
+        orderId = initialOrder.id;
+      }
+    }
+
+    if (orderId.isEmpty) {
+      orderId = (Get.parameters['orderId'] ?? Get.parameters['id'] ?? '')
+          .trim();
+    }
+
+    return (initialOrder, orderId);
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = Get.isRegistered<OrderController>()
         ? Get.find<OrderController>()
         : Get.put(OrderController());
 
-    final dynamic arg = Get.arguments;
-    final OrderModel? initialOrder = arg is OrderModel ? arg : null;
-    final String orderId = initialOrder?.id ?? (arg is String ? arg : '');
+    final (initialOrder, orderId) = _resolveOrderArgs(context);
 
     return Scaffold(
       appBar: AppBar(
-        leading: const CustomBackButton(),
+        leading: CustomBackButton(
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Get.back();
+            } else {
+              Get.offAllNamed(AppRoutes.home);
+            }
+          },
+        ),
+        // automaticallyImplyLeading: false,
         centerTitle: false,
         title: Text(
           initialOrder != null
               ? '#${initialOrder.orderNumber}'
               : 'Order Details',
-          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
+        titleSpacing: 6,
+        actionsPadding: const EdgeInsets.only(right: 12),
         actions: [
+          if (initialOrder != null)
+            IconButton(
+              style: const ButtonStyle(
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              iconSize: 20,
+              tooltip: 'Share order',
+              icon: const Icon(Icons.share_outlined),
+              onPressed: () =>
+                  CommonServices().shareOrderLink(order: initialOrder),
+            ),
           IconButton(
+            style: const ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: WidgetStatePropertyAll(EdgeInsets.zero),
+            ),
+            iconSize: 24,
             tooltip: 'Contact Support',
             icon: const Icon(Icons.support_agent_outlined),
             onPressed: () => Get.toNamed(AppRoutes.support),
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: orderId.isEmpty
@@ -55,8 +114,31 @@ class OrderDetailsScreen extends StatelessWidget {
 
                 final order = snapshot.data;
                 if (order == null) {
-                  return const Center(
-                    child: Text('Order not found or has been removed.'),
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.receipt_long_outlined,
+                            size: 64,
+                            color: AppColors.secondaryText,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Order not found or has been removed.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 20),
+                          OutlinedButton(
+                            onPressed: () => Get.offNamed(AppRoutes.order),
+                            child: const Text('View My Orders'),
+                          ),
+                        ],
+                      ),
+                    ),
                   );
                 }
 

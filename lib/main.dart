@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:gifting/app/routes/app_pages.dart';
 import 'package:gifting/app/routes/app_routes.dart';
+import 'package:gifting/core/services/deep_link_service.dart';
 import 'package:gifting/core/services/hive_services.dart';
 import 'package:gifting/core/services/initial_bindings.dart';
 import 'package:gifting/core/services/notification_service.dart';
@@ -25,6 +26,7 @@ Future initialise() async {
     Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform),
   ]);
   await NotificationService.initialize();
+  await DeepLinkService.instance.initialize();
   // await FirebaseAppCheck.instance.activate(
   //   providerAndroid: const AndroidDebugProvider(),
   //   providerApple: const AppleAppAttestProvider(),

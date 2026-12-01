@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:developer';
 
 import 'package:gifting/core/widgets/custom_toast.dart';
+import 'package:gifting/features/order/models/order_model.dart';
 import 'package:gifting/features/products/models/product_model.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class CommonServices {
@@ -84,5 +87,216 @@ class CommonServices {
       );
       log('Error whatsapp $e ,$stackTree');
     }
+  }
+
+  static final RegExp _lowercaseUuidRegex = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  );
+  static const int _uuidTokenMagic = 0x50;
+
+  static int _uuidChecksumNibble(List<int> uuidBytes) {
+    int xor = 0;
+    for (int i = 0; i < uuidBytes.length; i++) {
+      xor ^= (uuidBytes[i] + i) & 0xFF;
+    }
+    return ((xor >> 4) ^ xor) & 0x0F;
+  }
+
+  static String _formatUuid(List<int> bytes) {
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-'
+        '${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-'
+        '${hex.substring(16, 20)}-'
+        '${hex.substring(20, 32)}';
+  }
+
+  /// Encodes an entity ID into a compact URL-safe token.
+  ///
+  /// Lowercase UUIDs are packed as 17 binary bytes (23 Base64URL chars);
+  /// other IDs use unpadded Base64URL of UTF-8 bytes.
+  static String encodeDeepLinkId(String id) {
+    final trimmed = id.trim();
+    if (trimmed.isEmpty) return '';
+
+    if (_lowercaseUuidRegex.hasMatch(trimmed)) {
+      final hex = trimmed.replaceAll('-', '');
+      final uuidBytes = List<int>.generate(
+        16,
+        (i) => int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16),
+      );
+      final header = _uuidTokenMagic | _uuidChecksumNibble(uuidBytes);
+      return base64Url.encode([header, ...uuidBytes]).replaceAll('=', '');
+    }
+
+    return base64Url.encode(utf8.encode(trimmed)).replaceAll('=', '');
+  }
+
+  /// Decodes a compact deep link token back to the original entity ID.
+  ///
+  /// Supports compact 23-char binary UUID tokens, full Base64URL UTF-8 tokens,
+  /// and plain unencoded IDs/slugs for backwards compatibility.
+  static String decodeDeepLinkId(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return '';
+
+    final unpadded = trimmed.replaceAll('=', '');
+    if (!RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(unpadded) ||
+        unpadded.length % 4 == 1) {
+      return trimmed;
+    }
+
+    try {
+      final padded = unpadded.padRight((unpadded.length + 3) ~/ 4 * 4, '=');
+      final bytes = base64Url.decode(padded);
+
+      // 1. Compact binary UUID token (1 header byte + 16 UUID bytes = 23 chars)
+      if (unpadded.length == 23 &&
+          bytes.length == 17 &&
+          (bytes[0] & 0xF0) == _uuidTokenMagic) {
+        final uuidBytes = bytes.sublist(1);
+        final reEncoded = base64Url.encode(bytes).replaceAll('=', '');
+        if (reEncoded == unpadded &&
+            (bytes[0] & 0x0F) == _uuidChecksumNibble(uuidBytes)) {
+          return _formatUuid(uuidBytes);
+        }
+      }
+
+      // 2. General UTF-8 Base64URL token
+      final decoded = utf8.decode(bytes, allowMalformed: false);
+      if (decoded.isEmpty || RegExp(r'[\x00-\x1F\x7F]').hasMatch(decoded)) {
+        return trimmed;
+      }
+
+      final reEncoded = base64Url
+          .encode(utf8.encode(decoded))
+          .replaceAll('=', '');
+      if (reEncoded != unpadded) {
+        return trimmed;
+      }
+
+      return decoded;
+    } catch (_) {
+      return trimmed;
+    }
+  }
+
+  /// Encodes [productId] into a compact URL-safe token.
+  static String encodeProductId(String productId) =>
+      encodeDeepLinkId(productId);
+
+  /// Decodes a compact deep link token back to the original product ID.
+  static String decodeProductId(String value) => decodeDeepLinkId(value);
+
+  /// Encodes [orderId] into a compact URL-safe token.
+  static String encodeOrderId(String orderId) => encodeDeepLinkId(orderId);
+
+  /// Decodes a compact deep link token back to the original order ID.
+  static String decodeOrderId(String value) => decodeDeepLinkId(value);
+
+  /// Builds a deep link URL for sharing a product with an encoded product ID.
+  String buildProductDeepLink(ProductModel product) {
+    String path = '';
+
+    if (product.name.isNotEmpty) {
+      path = replaceSpecialCharacters(product.name.trim());
+    }
+
+    final encodedId = encodeProductId(product.id);
+
+    return path.isNotEmpty
+        ? 'gifting://product/$path/$encodedId'
+        : 'gifting://product/$encodedId';
+  }
+
+  /// Builds a deep link URL for sharing an order with an encoded order ID.
+  String buildOrderDeepLink(OrderModel order) {
+    final String path = order.orderNumber.trim().isNotEmpty
+        ? replaceSpecialCharacters(order.orderNumber.trim())
+        : '';
+    final encodedId = encodeOrderId(order.id);
+
+    return path.isNotEmpty
+        ? 'gifting://order/$path/$encodedId'
+        : 'gifting://order/$encodedId';
+  }
+
+  /// Shares a deep link for [order].
+  Future<void> shareOrderLink({required OrderModel order}) async {
+    try {
+      final String link = buildOrderDeepLink(order);
+      log('order link $link');
+      final result = await SharePlus.instance.share(ShareParams(text: link));
+      if (result.status == ShareResultStatus.success) {
+        log('Successfully shared order link');
+      }
+    } catch (e) {
+      log("\ncan't share order link $e");
+      customToast(title: 'Error', text: "Can't share order link");
+    }
+  }
+
+  Future<void> shareLink({required ProductModel product}) async {
+    try {
+      final String link = buildProductDeepLink(product);
+
+      // final context = navigatorKey.currentContext;
+      // final box = context?.findRenderObject() as RenderBox?;
+      // final result = await Share.share(
+      //   link,
+      //   sharePositionOrigin: box != null
+      //       ? box.localToGlobal(Offset.zero) & box.size
+      //       : const Rect.fromLTWH(0, 0, 100, 100),
+      // );
+      log('link to share $link');
+
+      final result = await SharePlus.instance.share(ShareParams(text: link));
+
+      if (result.status == ShareResultStatus.success) {
+        log('Successfully shared link');
+      }
+    } catch (e) {
+      log("\ncan't share a link $e");
+      customToast(title: 'Error', text: "Can't share a link");
+    }
+  }
+
+  String replaceSpecialCharacters(String input) {
+    // Combined regex that preserves:
+    // 1. English letters (a-z, A-Z)
+    // 2. Digits (0-9)
+    // 3. Hyphen (-) and slash (/)
+    // 4. Indian language characters
+    final preservedChars = RegExp(
+      r'[^a-zA-Z0-9\-/'
+      r'\u0900-\u097F'
+      r'\u0C00-\u0C7F'
+      r'\u0B80-\u0BFF'
+      r'\u0980-\u09FF'
+      r'\u0A80-\u0AFF'
+      r'\u0C80-\u0CFF'
+      r'\u0D00-\u0D7F'
+      r']+',
+      unicode: true,
+    );
+
+    // // Replace any sequence that doesn't match preservedChars with a single hyphen
+    // String cleaned = input.replaceAllMapped(
+    //     RegExp(
+    //         r'[^a-zA-Z0-9\-/\u0900-\u097F\u0C00-\u0C7F\u0B80-\u0BFF\u0980-\u09FF\u0A80-\u0AFF\u0C80-\u0CFF\u0D00-\u0D7F]+'),
+    //     (_) => '-');
+
+    // // Remove leading/trailing hyphens
+    // cleaned = cleaned.replaceAll(RegExp(r'^-|-$'), '');
+    // Replace any unwanted sequence with a hyphen
+    String cleaned = input.replaceAll(preservedChars, '-');
+
+    // Collapse multiple hyphens to a single hyphen
+    cleaned = cleaned.replaceAll(RegExp(r'-+'), '-');
+
+    // Remove leading/trailing hyphens
+    cleaned = cleaned.replaceAll(RegExp(r'^-+|-+$'), '');
+
+    return cleaned;
   }
 }
