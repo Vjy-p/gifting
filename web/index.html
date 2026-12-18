@@ -17,10 +17,10 @@
     <base href="$FLUTTER_BASE_HREF" />
     <script>
       (function () {
-        var redirect = sessionStorage.getItem('spa_redirect');
+        var redirect = sessionStorage.getItem("spa_redirect");
         if (redirect) {
-          sessionStorage.removeItem('spa_redirect');
-          window.history.replaceState(null, '', redirect);
+          sessionStorage.removeItem("spa_redirect");
+          window.history.replaceState(null, "", redirect);
         }
       })();
     </script>
@@ -120,13 +120,28 @@
     <script
       src="https://checkout.razorpay.com/v1/checkout.js"
       async
-      onload="this.dataset.rzpState='loaded'"
-      onerror="this.dataset.rzpState='error'"
+      onload="this.dataset.rzpState = 'loaded'"
+      onerror="this.dataset.rzpState = 'error'"
     ></script>
     <meta
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
       name="viewport"
     />
+    <script>
+      // 1. Ask for confirmation before reload / close
+      window.addEventListener("beforeunload", function (e) {
+        e.preventDefault();
+        e.returnValue = "";
+      });
+
+      // 2. If this page load is a reload, reset the URL so the app starts at home
+      (function () {
+        var nav = performance.getEntriesByType("navigation")[0];
+        if (nav && nav.type === "reload") {
+          history.replaceState(null, "", document.baseURI);
+        }
+      })();
+    </script>
   </head>
   <body>
     <picture id="splash">
